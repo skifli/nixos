@@ -43,6 +43,7 @@
     ../../modules/core/printing.nix
     ../../modules/core/security.nix
     ../../modules/core/services.nix
+    ../../modules/core/share-audio.nix
     ../../modules/core/smartd.nix
     ../../modules/core/snapper.nix
     ../../modules/core/system.nix
