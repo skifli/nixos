@@ -82,7 +82,19 @@ _: rec {
 
     input = {
       touchpad = {
+        # Enable tap-to-click so the trackpad can produce button events. libinput
+        # maps 1-, 2- and 3-finger taps to left/right/middle by default
+        # (tap-button-map "left-right-middle").
         tap = [ ];
+
+        # The Wayle bar's config module uses a middle click to open its menu,
+        # which the touchpad cannot produce with libinput's default software
+        # button areas (there is no middle strip on a clickpad under the finger
+        # while dragging, and this panel has no separate physical buttons).
+        # clickfinger instead derives the button from the finger count, so a
+        # three-finger tap becomes a middle click.
+        click-method = "clickfinger";
+
         natural-scroll = [ ];
       };
     };
