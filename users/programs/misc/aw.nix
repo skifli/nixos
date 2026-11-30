@@ -196,6 +196,10 @@ in
             ExecStart = "${awatcherPkg}/bin/awatcher";
             Restart = "always";
             RestartSec = 3;
+            # Writes to the ActivityWatch database, so it needs longer than the
+            # user manager's 5s DefaultTimeoutStopSec to flush on shutdown.
+            TimeoutStopSec = "30s";
+            KillSignal = "SIGINT";
           };
 
           Install = {
@@ -239,6 +243,8 @@ in
 
             Restart = "always";
             RestartSec = 3;
+            TimeoutStopSec = "30s";
+            KillSignal = "SIGINT";
             Environment = [
               "PATH=${
                 pkgs.lib.makeBinPath [

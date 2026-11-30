@@ -57,6 +57,10 @@ in
 
       # app-*.scopes (Electron apps like anytype) ignore SIGTERM, so the user
       # manager's default 90s stop timeout made shutdown hang for like 2 mins.
+      # This is a user-manager-wide default, so every unit below inherits it.
+      # The state-writing daemons that need to flush on shutdown (the
+      # ActivityWatch watchers) get their own TimeoutStopSec instead of a
+      # longer blanket value that would reintroduce the long shutdown.
       systemd.user.settings = {
         Manager = {
           DefaultTimeoutStopSec = "5s";
