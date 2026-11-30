@@ -136,4 +136,10 @@ _: rec {
     }
     "eap"
   ];
+
+  # The local Host SSH container reaches Fydetab Duo through Podman's bridge network.
+  # Pin its address and allow this key from that address for the self-host hop.
+  hostSshAuthorizedKeys = [
+    "from=\"10.88.0.4/32\",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICDYDQVg9UyUEQCRr0ygfi1zaUFAP1qkZVemE5YNRjMM openwebui-host-ssh@fydetabduo"
+  ];
 }

@@ -84,6 +84,13 @@
       sshUser = "root";
     };
   };
+  hostSshAuthorizedKeys = [
+    "from=\"100.64.0.0/10\",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINnDcKt4RL6xmTWEMpsobo7qnUzXKYscGCOYuaSUKJ/c openwebui-host-ssh@lyra"
+    "from=\"100.64.0.0/10\",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEAWtd/0jiwCot+Ug2vUzsHPH4Xsj6+I5NFup5k6o0WG openwebui-host-ssh@oracle-nix"
+    "from=\"100.64.0.0/10\",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOHScePldbdIVUwGbI6mPvqkEaJ1B4dcmFbDiPUenlk/ openwebui-host-ssh@pifi"
+    "from=\"100.64.0.0/10\",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGcUadSkmXPdEN/o5LqeItf6fgNL6yo9dCmi+3OOpx/p openwebui-host-ssh@pistor"
+    "from=\"100.64.0.0/10\",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICDYDQVg9UyUEQCRr0ygfi1zaUFAP1qkZVemE5YNRjMM openwebui-host-ssh@fydetabduo"
+  ];
   sessionVariables = {
     AWWW_TRANSITION = "none"; # Sorry - it's annoying (especially on the FydeTab Duo on rotate!)
   };

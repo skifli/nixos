@@ -10,6 +10,48 @@
 let
   projectDirectory = "/var/lib/open-terminal-projects";
   credentialDirectory = "/var/lib/open-terminal-git-credentials";
+  hostSshEnabled = builtins.elem hostname [
+    "lyra"
+    "fydetabduo"
+  ];
+  hostSshKeySecretName = "open-terminal-host-ssh-${hostname}-key";
+  hostSshApiKeySecretName = "open-terminal-host-ssh-${hostname}-api-key";
+  hostSshStateDirectory = "/var/lib/open-terminal-host-ssh";
+  hostSshEnvironmentFile = "${hostSshStateDirectory}/open-terminal.env";
+  hostSshTargets = [
+    "oracle-nix"
+    "lyra"
+    "fydetabduo"
+    "pifi"
+    "pistor"
+  ];
+  hostSshConfig = pkgs.writeText "open-terminal-host-ssh-config" ''
+    ${lib.concatMapStringsSep "\n" (target: ''
+      Host ${target}
+        HostName ${commonHostVars.tailscaleDevices.${target}.address}
+        User openwebui
+        IdentitiesOnly yes
+        IdentityFile /run/secrets/openwebui-host-ssh-key
+        HostKeyAlias ${target}
+        UserKnownHostsFile /home/user/.ssh/known_hosts
+        GlobalKnownHostsFile /dev/null
+        StrictHostKeyChecking yes
+        BatchMode yes
+        ConnectTimeout 5
+    '') hostSshTargets}
+  '';
+  hostSshKnownHosts = pkgs.writeText "open-terminal-host-ssh-known-hosts" ''
+    oracle-nix ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMSt13XrRV62tm73Tc6NjGM04eQpH9I8gc1lqFMBdrFw
+    lyra ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILLoR4r2C+luZVCcMqfbhKx23YS3MAnZTxgMZzUXoRkl
+    fydetabduo ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMU8pSmOB4dBX3JwGcgMCmmxVc/iwewNXH9JofEUA+8G
+    pifi ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHCihsHCfPeiCYYxiJHdy7dKmHD66TffiqgPjNF4pp5H
+    pistor ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK5GOL09pHF875dErOS/kS65laXq/jxvBrNi/Hhr9lmG
+  '';
+  hostSshConfigDirectory = pkgs.runCommand "open-terminal-host-ssh-config" { } ''
+    mkdir -p "$out"
+    cp ${hostSshConfig} "$out/config"
+    cp ${hostSshKnownHosts} "$out/known_hosts"
+  '';
   device =
     {
       lyra = {
@@ -173,8 +215,22 @@ let
 in
 {
   config = lib.mkIf (device != null) {
+    age.secrets.${hostSshKeySecretName} = lib.mkIf hostSshEnabled {
+      file = ../../secrets/open-terminal-host-ssh-${hostname}-key.age;
+      owner = "1000";
+      group = "1000";
+      mode = "0400";
+    };
+    age.secrets.${hostSshApiKeySecretName} = lib.mkIf hostSshEnabled {
+      file = ../../secrets/open-terminal-host-ssh-${hostname}-api-key.age;
+      owner = "root";
+      group = "root";
+      mode = "0400";
+    };
+
     virtualisation.podman.enable = true;
     virtualisation.oci-containers.backend = "podman";
+    networking.firewall.interfaces.tailscale0.allowedTCPPorts = lib.mkIf hostSshEnabled [ 8001 ];
     virtualisation.oci-containers.containers.open-terminal = {
       image = "local/open-terminal:${openTerminalImageTag}";
       ports = [ "${tailscaleAddress}:8000:8000" ];
@@ -208,6 +264,70 @@ in
         # Fyde's kernel has no POSIX mqueue support. Replace Podman's default
         # /dev/mqueue mount with an inert device while keeping IPC private.
         "--mount=type=bind,source=/dev/null,target=/dev/mqueue"
+      ];
+    };
+
+    virtualisation.oci-containers.containers.open-terminal-host-ssh = lib.mkIf hostSshEnabled {
+      image = "local/open-terminal:${openTerminalImageTag}";
+      ports = [ "${tailscaleAddress}:8001:8000" ];
+      environment = {
+        OPEN_TERMINAL_CORS_ALLOWED_ORIGINS = "https://oracle-nix.tail1b960.ts.net:9443";
+        OPEN_TERMINAL_FILE_BROWSER = "true";
+        OPEN_TERMINAL_INFO = ''
+          This is the approval-gated Host SSH terminal for ${hostname}. It shares this backend's /projects workspace and connects as the unprivileged openwebui account. It has no sudo or Nix trusted-user access on target hosts. Use ssh <host> '<command>' only when the user asks for that host command. Open WebUI must request approval for every tool call on this machine. Never read, print, or expose SSH key or API-key secret files.
+        '';
+        OPEN_TERMINAL_EXECUTE_TIMEOUT = "5";
+        OPEN_TERMINAL_START_DIR = "/projects";
+        OPEN_TERMINAL_FILE_BROWSER_ROOT = "/projects";
+      };
+      environmentFiles = [ hostSshEnvironmentFile ];
+      volumes = [
+        "open-terminal-host-ssh-data:/home/user"
+        "${projectDirectory}:/projects"
+        "${nixosSource}:/projects/nixos"
+        "${hostSshConfigDirectory}:/home/user/.ssh:ro"
+        "/run/agenix/${hostSshKeySecretName}:/run/secrets/openwebui-host-ssh-key:ro"
+      ];
+      extraOptions = [
+        "--init"
+        "--security-opt=no-new-privileges:true"
+        "--mount=type=bind,source=/dev/null,target=/dev/mqueue"
+      ]
+      ++ lib.optionals (hostname == "lyra") [ "--ip=10.88.0.3" ]
+      ++ lib.optionals (hostname == "fydetabduo") [ "--ip=10.88.0.4" ];
+    };
+
+    systemd.services.open-terminal-host-ssh-secrets = lib.mkIf hostSshEnabled {
+      description = "Prepare the approval-gated Open Terminal host SSH API key";
+      before = [ "podman-open-terminal-host-ssh.service" ];
+      requiredBy = [ "podman-open-terminal-host-ssh.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        StateDirectory = "open-terminal-host-ssh";
+        StateDirectoryMode = "0700";
+      };
+      script = ''
+        set -euo pipefail
+        printf 'OPEN_TERMINAL_API_KEY=%s\nOPEN_TERMINAL_START_DIR=/projects\nOPEN_TERMINAL_FILE_BROWSER_ROOT=/projects\nOPEN_TERMINAL_EXECUTE_TIMEOUT=5\n' \
+          "$(</run/agenix/${hostSshApiKeySecretName})" > ${hostSshEnvironmentFile}
+        ${pkgs.coreutils}/bin/chmod 0600 ${hostSshEnvironmentFile}
+      '';
+    };
+
+    systemd.services.podman-open-terminal-host-ssh = lib.mkIf hostSshEnabled {
+      wants = [
+        "tailscaled.service"
+        "podman-open-terminal.service"
+      ];
+      after = [
+        "tailscaled.service"
+        "podman-open-terminal.service"
+        "open-terminal-host-ssh-secrets.service"
+      ];
+      requires = [
+        "podman-open-terminal.service"
+        "open-terminal-host-ssh-secrets.service"
       ];
     };
 

@@ -17,6 +17,7 @@ let
   # Desktop / lyra
   lyra = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILLoR4r2C+luZVCcMqfbhKx23YS3MAnZTxgMZzUXoRkl root@lyra";
   fydetabduo = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMU8pSmOB4dBX3JwGcgMCmmxVc/iwewNXH9JofEUA+8G root@fydetabduo";
+  oracle-nix = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMSt13XrRV62tm73Tc6NjGM04eQpH9I8gc1lqFMBdrFw root@oracle-nix";
 
   # Personal key
   ami = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM00chXNLX0Mdss+qEVuYmoIDVgJNY2AqyGIEgn0Z48I ami@lyra";
@@ -100,4 +101,27 @@ in
   # Both desktop hosts use the same encrypted netrc for Nix daemon downloads.
   "secrets/common/xilo-cache-netrc.age".publicKeys = amiOnLyra ++ fynixOnFydetabduo;
   "secrets/common/vnc-oracle.age".publicKeys = amiOnLyra ++ fynixOnFydetabduo;
+
+  # Lyra's SSH gateway key is readable only by Lyra and the admins.
+  "secrets/open-terminal-host-ssh-lyra-key.age".publicKeys = [
+    lyra
+    ami
+  ];
+  "secrets/open-terminal-host-ssh-lyra-api-key.age".publicKeys = [
+    lyra
+    oracle-nix
+    ami
+  ];
+  # FydeTab's SSH gateway key is readable only by FydeTab Duo and the admins.
+  "secrets/open-terminal-host-ssh-fydetabduo-key.age".publicKeys = [
+    fydetabduo
+    fynix
+    ami
+  ];
+  # Oracle-nix also needs the gateway's API token for its machine registry.
+  "secrets/open-terminal-host-ssh-fydetabduo-api-key.age".publicKeys = [
+    fydetabduo
+    oracle-nix
+    ami
+  ];
 }

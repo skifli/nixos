@@ -4,6 +4,12 @@
 
   stateVersion = "25.05";
 
+  # The local Host SSH container reaches Lyra through Podman's bridge network.
+  # Pin its address and allow this key from that address for the self-host hop.
+  hostSshAuthorizedKeys = [
+    "from=\"10.88.0.3/32\",restrict ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINnDcKt4RL6xmTWEMpsobo7qnUzXKYscGCOYuaSUKJ/c openwebui-host-ssh@lyra"
+  ];
+
   optimiseBoot = true;
   optimiseBuilds = true;
   optimiseForHdd = false;

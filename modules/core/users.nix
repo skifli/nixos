@@ -1,6 +1,9 @@
 {
   config,
   lib,
+  commonHostVars,
+  hostVars,
+  pkgs,
   usersVars,
   ...
 }:
@@ -80,11 +83,22 @@ in
   users = {
     mutableUsers = true; # Allow commands to change user configurations
     users = (builtins.mapAttrs (username: userVars: mkUserConfig username userVars) usersVars) // {
+      openwebui = {
+        isNormalUser = true;
+        group = "openwebui";
+        home = "/var/lib/openwebui";
+        createHome = true;
+        shell = pkgs.bashInteractive;
+        extraGroups = [ "systemd-journal" ];
+        openssh.authorizedKeys.keys =
+          commonHostVars.hostSshAuthorizedKeys ++ (hostVars.hostSshAuthorizedKeys or [ ]);
+      };
       rescue = {
         isNormalUser = true;
       }
       // rescuePasswordAttrs;
     };
+    groups.openwebui = { };
   };
 
   nix.settings.allowed-users = usernameList; # Users allowed to connect to the Nix daemon
