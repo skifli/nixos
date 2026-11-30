@@ -274,7 +274,7 @@ in
         OPEN_TERMINAL_CORS_ALLOWED_ORIGINS = "https://oracle-nix.tail1b960.ts.net:9443";
         OPEN_TERMINAL_FILE_BROWSER = "true";
         OPEN_TERMINAL_INFO = ''
-          This is the approval-gated Host SSH terminal for ${hostname}. It shares this backend's /projects workspace and connects as the unprivileged openwebui account. It has no sudo or Nix trusted-user access on target hosts. Use ssh <host> '<command>' only when the user asks for that host command. Open WebUI must request approval for every tool call on this machine. Never read, print, or expose SSH key or API-key secret files.
+          This is the Host SSH terminal for ${hostname}. It shares this backend's /projects workspace and connects as the unprivileged `openwebui` account. Target aliases are `oracle-nix`, `lyra`, `fydetabduo`, `pifi`, and `pistor`; commands run only on the named target. Local commands, file reads, and other tools run inside this container and follow the chat's normal permission mode; selecting this backend alone must not trigger approval. Before each direct one-shot `ssh`, `scp`, or `sftp` command to a target, show the exact target and action and wait for the user's approval. Use `run_command` with a direct SSH command and a remote command; avoid interactive SSH and shell wrappers so the approval gate can identify it. After success, use the result and do not repeat the same SSH command in this response. The target accounts have no sudo or trusted Nix access. Never read, print, or expose SSH-key or API-key secret files.
         '';
         OPEN_TERMINAL_EXECUTE_TIMEOUT = "5";
         OPEN_TERMINAL_START_DIR = "/projects";
