@@ -24,6 +24,16 @@
           "greetd"
           "labwc"
           "regreet"
+          # The session D-Bus daemon. NixOS uses dbus-broker (its launcher's
+          # comm is truncated to "dbus-broker-lau"), and losing it breaks most
+          # of the session; it does not come back on its own.
+          "dbus-broker.*"
+          # Audio. These hold the ALSA/Pulse devices, so killing any of them
+          # drops all sound and typically leaves the session without audio
+          # until relogin.
+          "pipewire"
+          "pipewire-pulse"
+          "wireplumber"
           # userVars.programs.bar
           userVars.programs.compositor
           userVars.programs.display-server
