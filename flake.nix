@@ -144,17 +144,9 @@
     }@inputs:
     # Captures all inputs into a variable
     let
-      # Overlay to fix upstream nixpkgs issues in 26.05
-      # 1. msitools 0.106 test suite broken
-      # 2. v4l2loopback depmod conflict (nixpkgs #576406) is fixed at the point of
-      #    use in modules/core/boot.nix (fixedV4l2loopback wrapper), because
-      #    chaotic's linuxPackages_cachyos is built via callPackage against its
-      #    own nixpkgs and cannot be reached reliably through nixpkgs.overlays.
-      fixOverlay = _final: prev: {
-        msitools = prev.msitools.overrideAttrs (_old: {
-          doCheck = false;
-        });
-      };
+      # Workarounds for upstream nixpkgs issues; see overlays/.
+      msitoolsOverlay = import ./overlays/msitools.nix;
+      anytypeHeartLtoOverlay = import ./overlays/anytype-heart-lto.nix;
 
       # Helper function to generate attributes for all systems in the list
       mkHost =
@@ -165,9 +157,9 @@
           modules = [
             ./hosts/${hostname}/configuration.nix
             ./lix.nix
-            # Apply fixOverlay at the NixOS module level (mkAfter ensures it runs after chaotic's overlay)
+            # Apply msitoolsOverlay at the NixOS module level (mkAfter ensures it runs after chaotic's overlay)
             ({ lib, ... }: {
-              nixpkgs.overlays = lib.mkAfter [ fixOverlay ];
+              nixpkgs.overlays = lib.mkAfter [ msitoolsOverlay ];
             })
           ];
           # Attribute set of extra arguments passed to Nix module functions
@@ -178,6 +170,7 @@
             pkgsUnstable = import inputs.nixpkgs-unstable {
               inherit system;
               config.allowUnfree = true;
+              overlays = [ anytypeHeartLtoOverlay ];
             };
 
             inherit

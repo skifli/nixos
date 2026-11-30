@@ -4,26 +4,6 @@
   pkgsUnstable,
   ...
 }:
-let
-  overlay = _final: prev: {
-    msitools = prev.msitools.overrideAttrs (_old: {
-      doCheck = false;
-    });
-
-    v4l2loopback = prev.v4l2loopback.overrideAttrs (old: {
-      postInstall = (old.postInstall or "") + ''
-        # Workaround for nixpkgs issue #576406:
-        # External modules now run depmod (due to System.map in kernel.dev),
-        # creating modules.alias etc. that conflict with aggregateModules.
-        find $out/lib/modules -name "modules.alias*" -delete
-        find $out/lib/modules -name "modules.dep*" -delete
-        find $out/lib/modules -name "modules.symbols*" -delete
-        find $out/lib/modules -name "modules.builtin*" -delete
-        find $out/lib/modules -name "modules.order*" -delete
-      '';
-    });
-  };
-in
 {
   # Specify which packages to install on a system level
   environment.systemPackages = with pkgs; [
@@ -57,5 +37,7 @@ in
     libpulseaudio # FIREFOX REQUIRES
   ];
 
-  nixpkgs.overlays = [ overlay ];
+  nixpkgs.overlays = [
+    (import ../../overlays/v4l2loopback.nix)
+  ];
 }

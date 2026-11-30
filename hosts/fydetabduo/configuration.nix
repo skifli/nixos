@@ -14,14 +14,9 @@ in
 {
   _module.args = { inherit hostname; };
 
-  # The pinned nixpkgs ships ReGreet 0.3.0, which does not understand
-  # `skip_selection`. Use the 0.5.0 build from the already-tracked unstable
-  # input. An overlay is needed because fyde-nix's Labwc greeter autostart
-  # references pkgs.regreet directly instead of programs.regreet.package.
+  # See overlays/regreet.nix for why this is an overlay.
   nixpkgs.overlays = [
-    (_final: prev: {
-      regreet = inputs.nixpkgs-unstable.legacyPackages.${prev.stdenv.hostPlatform.system}.regreet;
-    })
+    (import ../../overlays/regreet.nix { inherit inputs; })
   ];
 
   # Allow the fixed netcheck command without a password; its UDP probes use
