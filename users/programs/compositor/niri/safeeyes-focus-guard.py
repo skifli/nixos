@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 import re
 import socket
 import subprocess
 import sys
+import time
 from typing import Any
 
 APP_ID, TITLE_PREFIX, NIRI, OUTPUTS_JSON = sys.argv[1:5]
@@ -23,10 +25,87 @@ def niri_json(*args: str) -> Any:
     return json.loads(result.stdout)
 
 
+def socket_is_live(path: str) -> bool:
+    """Return True if *path* is a socket that accepts connections."""
+    if not os.path.exists(path):
+        return False
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+            connection.settimeout(0.25)
+            connection.connect(path)
+        return True
+    except OSError:
+        return False
+
+
+def find_socket() -> str | None:
+    """Return a live niri IPC socket, or None.
+
+    NIRI_SOCKET is normally imported from the user manager environment by the
+    niri-nix module (systemd.variables = [ "--all" ], see niri/default.nix).
+    That import only captures whatever the manager had when the session started,
+    so the variable can be stale or missing if niri restarts its socket. Prefer
+    the socket for the current Wayland display, then NIRI_SOCKET, then any
+    remaining socket in the runtime directory.
+    """
+    runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
+    wayland_display = os.environ.get("WAYLAND_DISPLAY")
+    candidates: list[str] = []
+
+    # Niri appends a per-instance suffix, so glob rather than constructing
+    # "niri.$WAYLAND_DISPLAY.sock" exactly.
+    if runtime_dir and wayland_display:
+        candidates.extend(
+            sorted(
+                glob.glob(
+                    os.path.join(runtime_dir, f"niri.{wayland_display}.*.sock")
+                ),
+                key=os.path.getmtime,
+                reverse=True,
+            )
+        )
+
+    configured = os.environ.get("NIRI_SOCKET")
+    if configured:
+        candidates.append(configured)
+
+    if runtime_dir:
+        candidates.extend(
+            sorted(
+                glob.glob(os.path.join(runtime_dir, "niri.wayland-*.sock")),
+                key=os.path.getmtime,
+                reverse=True,
+            )
+        )
+
+    for candidate in candidates:
+        if socket_is_live(candidate):
+            return candidate
+    return None
+
+
+def socket_path(timeout: float = 30.0) -> str:
+    """Wait for a niri IPC socket to appear, retrying briefly.
+
+    The service is part of graphical-session.target and restarts with
+    Restart = "always", so failing fast would spin into a restart loop every
+    2s while niri registers its socket. Wait instead, then let the caller's
+    error handling deal with a genuinely absent socket.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        found = find_socket()
+        if found is not None:
+            return found
+        if time.monotonic() >= deadline:
+            raise RuntimeError("no niri IPC socket found in $XDG_RUNTIME_DIR")
+        time.sleep(0.25)
+
+
 def ipc_action(name: str, fields: dict[str, Any]) -> None:
     request = json.dumps({"Action": {name: fields}}).encode() + b"\n"
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
-        connection.connect(os.environ["NIRI_SOCKET"])
+        connection.connect(socket_path())
         connection.sendall(request)
         reply = connection.makefile("rb").readline()
     response = json.loads(reply)
@@ -231,6 +310,10 @@ def handle_event(event: dict[str, Any]) -> None:
 
 def main() -> None:
     global break_window_ids
+
+    # niri's CLI reads NIRI_SOCKET from the environment and has no fallback of
+    # its own, so resolve it once before any niri subprocess runs.
+    os.environ["NIRI_SOCKET"] = socket_path()
 
     windows, workspaces = refresh()
     break_window_ids = {window["id"] for window in windows if is_break(window)}
