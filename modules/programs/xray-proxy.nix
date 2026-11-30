@@ -283,7 +283,15 @@ in
           ];
           ExecStart = "${pkgs.sing-box}/bin/sing-box run -c /run/xray-proxy/config.json";
           Restart = "on-failure";
-          RestartSec = 5;
+          # ExecStartPre resolves the VLESS endpoint, which needs working DNS.
+          # NetworkManager-wait-online is disabled (optimiseBoot), so
+          # network-online.target gives no real guarantee here and DNS can be
+          # down when this unit first starts. A 5s retry then hammers the
+          # resolver without progress; back off instead so the proxy settles
+          # on its own once the connection comes up.
+          RestartSec = 30;
+          RestartSteps = 5;
+          RestartMaxDelaySec = 300;
         };
       };
     }
