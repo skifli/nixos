@@ -178,7 +178,10 @@
       TIMELINE_LIMIT_DAILY = 7;
       TIMELINE_LIMIT_WEEKLY = 4;
       TIMELINE_LIMIT_MONTHLY = 12; # Long-term recovery, cheaper than yearly
-      TIMELINE_LIMIT_YEARLY = 0;
+      # One snapshot per year, snapshotted at the yearly cleanup tick rather
+      # than left to chance. Cheap on Btrfs and the only timeline level that
+      # covers a config change from more than a year ago.
+      TIMELINE_LIMIT_YEARLY = 1;
     };
 
     home = {
