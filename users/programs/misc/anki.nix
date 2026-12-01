@@ -156,6 +156,9 @@ in
   home-manager.users.${userVars.username} = {
     programs.anki = {
       enable = true;
+      # Follow the host locale. Anki expects an underscore tag (en_GB), while
+      # hostVars.locale-simple uses a hyphen for programs that want one (en-GB).
+      language = lib.replaceStrings [ "-" ] [ "_" ] hostVars.locale-simple;
       addons = with pkgs; [
         inputs.anki-seara.packages."x86_64-linux".default # I :3 you https://github.com/rodrada/seara
         theme-refresh
