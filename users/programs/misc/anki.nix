@@ -1,4 +1,5 @@
 {
+  commonHostVars,
   config,
   hostVars,
   inputs,
@@ -8,7 +9,7 @@
   ...
 }:
 let
-  ankiMcpTailscaleIp = userVars.tailscaleDevices.${hostVars.hostname} or null;
+  ankiMcpTailscaleIp = commonHostVars.tailscaleDevices.${hostVars.hostname}.address or null;
   ankiMcpTailscaleEnabled = ankiMcpTailscaleIp != null;
 
   advanced-review-bottom-bar = pkgs.anki-utils.buildAnkiAddon (finalAttrs: {
