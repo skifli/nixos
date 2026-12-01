@@ -48,17 +48,15 @@ if [ -x "$SWITCH_BIN" ]; then
             int32:0 int32:0 >/dev/null 2>&1 || true
     fi
 
-    # The KDE portal serves file choosers (see niri-portals.conf). The palette
-    # notification above should refresh it too, but restarting it here remains
-    # a fallback for dialogs if its Qt palette does not update in place.
+    # Restart the host portal first. Restarting the KDE backend while the old
+    # host portal is still running makes the host reject the new backend with
+    # "Connection already associated with an application ID"; the backend then
+    # keeps its old palette and serves the file chooser with it.
     # Absolute path because auto-theme-check.service's PATH has no systemctl.
-    # try-restart leaves it stopped if it isn't running; next D-Bus activation
-    # starts it with the newly selected theme.
-    /run/current-system/sw/bin/systemctl --user try-restart plasma-xdg-desktop-portal-kde.service 2>/dev/null || true
-
-    # The central portal caches its Settings provider. Restart it after the KDE
-    # backend so GTK/Electron apps see the new color-scheme immediately.
+    # try-restart leaves a stopped unit stopped; D-Bus activation starts it with
+    # the newly selected theme.
     /run/current-system/sw/bin/systemctl --user try-restart xdg-desktop-portal.service 2>/dev/null || true
+    /run/current-system/sw/bin/systemctl --user try-restart plasma-xdg-desktop-portal-kde.service 2>/dev/null || true
 
     # Niri workspace layout refresh transitions
     # niri msg action do-screen-transition -d 1000 2>/dev/null || true
