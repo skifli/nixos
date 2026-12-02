@@ -120,7 +120,7 @@ run_build_attempt() {
 
 is_transient_network_failure() {
   grep -Eiq \
-    'HTTP (error|status code):?[[:space:]]*(408|425|429|500|502|503|504)|HTTP/[0-9.]+[[:space:]]+(408|425|429|500|502|503|504)|curl: \(22\).*returned error: (408|425|429|500|502|503|504)|API rate limit exceeded|temporary failure in name resolution|could not resolve host|name or service not known|connection timed out|operation timed out|connection reset by peer|network is unreachable|no route to host|connection refused|TLS handshake timeout|SSL connect error|unexpected EOF|unexpected end of file|premature EOF|curl: \((6|7|18|28|35|52|55|56|92)\)' \
+    'HTTP (error|status code):?[[:space:]]*(408|425|429|500|502|503|504)|HTTP/[0-9.]+[[:space:]]+(408|425|429|500|502|503|504)|curl: \(22\).*returned error: (408|425|429|500|502|503|504)|API rate limit exceeded|temporary failure in name resolution|could not resolve host|name or service not known|connection timed out|operation timed out|connection reset by peer|network is unreachable|no route to host|connection refused|TLS handshake timeout|SSL connect error|unexpected EOF|unexpected end of file|premature EOF|stream error in the HTTP/2 framing layer|curl: \((6|7|18|28|35|52|55|56|92)\)' \
     "$1"
 }
 
