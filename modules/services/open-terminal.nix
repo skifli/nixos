@@ -272,11 +272,17 @@ in
         # /dev/mqueue mount with an inert device while keeping IPC private.
         "--mount=type=bind,source=/dev/null,target=/dev/mqueue"
       ]
-      ++ lib.optionals (builtins.elem hostname [ "lyra" "fydetabduo" ]) [
-        # Reserve a different address from the Host SSH container's restricted
-        # source IP, so Podman cannot allocate the same address dynamically.
-        "--ip=10.88.0.2"
-      ];
+      ++
+        lib.optionals
+          (builtins.elem hostname [
+            "lyra"
+            "fydetabduo"
+          ])
+          [
+            # Reserve a different address from the Host SSH container's restricted
+            # source IP, so Podman cannot allocate the same address dynamically.
+            "--ip=10.88.0.2"
+          ];
     };
 
     virtualisation.oci-containers.containers.open-terminal-host-ssh = lib.mkIf hostSshEnabled {
