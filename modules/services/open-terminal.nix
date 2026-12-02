@@ -83,6 +83,11 @@ let
       insteadOf = https://github.com/skifli/zen-profile-default
       insteadOf = https://github.com/skifli/zen-profile-default.git
   '';
+  gitIdentityConfigDirectory = pkgs.writeTextDir "gitconfig/user.conf" ''
+    [user]
+      name = ${gitIdentity.name}
+      email = ${gitIdentity.email}
+  '';
   nixosSource =
     {
       lyra = "/home/ami/nixos";
@@ -236,6 +241,7 @@ in
       ports = [ "${tailscaleAddress}:8000:8000" ];
       environment = {
         OPEN_TERMINAL_CORS_ALLOWED_ORIGINS = "https://oracle-nix.tail1b960.ts.net:9443";
+        GIT_CONFIG_GLOBAL = "/run/open-terminal-git-identity/user.conf";
         GIT_CONFIG_SYSTEM = "/run/open-terminal-gitconfig/open-terminal.conf";
         GIT_CONFIG_COUNT = "1";
         GIT_CONFIG_KEY_0 = "credential.helper";
@@ -255,6 +261,7 @@ in
         "${nixosSource}:/projects/nixos"
         "${credentialDirectory}:/run/secrets/github:ro"
         "${gitConfigDirectory}/gitconfig:/run/open-terminal-gitconfig:ro"
+        "${gitIdentityConfigDirectory}/gitconfig:/run/open-terminal-git-identity:ro"
       ];
       extraOptions = [
         "--init"
@@ -264,6 +271,11 @@ in
         # Fyde's kernel has no POSIX mqueue support. Replace Podman's default
         # /dev/mqueue mount with an inert device while keeping IPC private.
         "--mount=type=bind,source=/dev/null,target=/dev/mqueue"
+      ]
+      ++ lib.optionals (builtins.elem hostname [ "lyra" "fydetabduo" ]) [
+        # Reserve a different address from the Host SSH container's restricted
+        # source IP, so Podman cannot allocate the same address dynamically.
+        "--ip=10.88.0.2"
       ];
     };
 
@@ -272,6 +284,7 @@ in
       ports = [ "${tailscaleAddress}:8001:8000" ];
       environment = {
         OPEN_TERMINAL_CORS_ALLOWED_ORIGINS = "https://oracle-nix.tail1b960.ts.net:9443";
+        GIT_CONFIG_GLOBAL = "/run/open-terminal-git-identity/user.conf";
         OPEN_TERMINAL_FILE_BROWSER = "true";
         OPEN_TERMINAL_INFO = ''
           This is the Host SSH terminal for ${hostname}. It shares this backend's /projects workspace and connects as the unprivileged `openwebui` account. Target aliases are `oracle-nix`, `lyra`, `fydetabduo`, `pifi`, and `pistor`; commands run only on the named target. Local commands, file reads, and other tools run inside this container and follow the chat's normal permission mode; selecting this backend alone must not trigger approval. The central Open WebUI risk reviewer checks direct SSH commands: requested read-only checks and clearly requested reversible edits in the named project checkout may run automatically. Sudo, secrets, destructive or production changes, service changes, builds, deployment, reboots, unclear scope, and reviewer failures pause for my approval. Browser notifications are sent only for those pending approvals. The UI adds a concise `Review hint` when my approval is needed; rely on it and do not add a separate assistant preface that repeats the target, command, or effect. Use `run_command` with a direct SSH command and a remote command; avoid interactive SSH and shell wrappers so the approval gate can identify it. After success, use the result and do not repeat the same SSH command in this response. The target accounts have no sudo or trusted Nix access. Never read, print, or expose SSH-key or API-key secret files.
@@ -285,6 +298,7 @@ in
         "open-terminal-host-ssh-data:/home/user"
         "${projectDirectory}:/projects"
         "${nixosSource}:/projects/nixos"
+        "${gitIdentityConfigDirectory}/gitconfig:/run/open-terminal-git-identity:ro"
         "${hostSshConfigDirectory}:/home/user/.ssh:ro"
         "/run/agenix/${hostSshKeySecretName}:/run/secrets/openwebui-host-ssh-key:ro"
       ];
