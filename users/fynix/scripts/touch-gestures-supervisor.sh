@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+# Keep touchscreen gestures running on the active touch device and the
+# current output orientation.
+#
+# lisgd handles 3- and 4-finger gestures.  touch-gestures.py handles the
+# bottom-edge 1-finger swipe/hold gesture.  Both must be restarted when the
+# stylus arbitration service switches the active device, or when niri-rotate
+# changes the output transform.
+
+set -u
+
+: "${TOUCH_GESTURES_PY:?}"
+: "${TOUCH_GESTURES_LISGD:?}"
+: "${TOUCH_GESTURES_NIRI:?}"
+: "${TOUCH_GESTURES_JQ:?}"
+: "${TOUCH_GESTURES_SCRIPT:?}"
+
+ORIGINAL=/dev/input/himax-touchscreen
+ARBITRATED=/dev/input/himax-touchscreen-arbitrated
+LAUNCHER=${TOUCH_GESTURES_LAUNCHER:-vicinae}
+
+lisgd_pid=""
+hold_pid=""
+current_device=""
+current_orientation=""
+
+log() {
+  printf 'touch-gestures: %s\n' "$*" >&2
+}
+
+find_niri_socket() {
+  if [ -n "${NIRI_SOCKET:-}" ] && [ -S "$NIRI_SOCKET" ]; then
+    export NIRI_SOCKET
+    return 0
+  fi
+
+  for socket in "$XDG_RUNTIME_DIR"/niri.wayland-*.sock; do
+    if [ -S "$socket" ]; then
+      NIRI_SOCKET=$socket
+      export NIRI_SOCKET
+      return 0
+    fi
+  done
+
+  return 1
+}
+
+find_arbitrated() {
+  if [ -r "$ARBITRATED" ]; then
+    printf '%s\n' "$ARBITRATED"
+    return 0
+  fi
+
+  # The uinput clone has no stable /dev/input symlink, so look up its event
+  # node by the name the arbitration daemon gives it.
+  local event
+  event=$(
+    awk '
+      /^N: Name="himax-touchscreen-arbitrated"$/ { found = 1; next }
+      found && /^H: Handlers=/ {
+        for (i = 1; i <= NF; i++) {
+          if ($i ~ /^event[0-9]+$/) {
+            print $i
+            exit
+          }
+        }
+      }
+      found && /^$/ { exit }
+    ' /proc/bus/input/devices
+  )
+
+  if [ -n "$event" ] && [ -r "/dev/input/$event" ]; then
+    printf '/dev/input/%s\n' "$event"
+    return 0
+  fi
+
+  return 1
+}
+
+pick_device() {
+  if device=$(find_arbitrated); then
+    printf '%s\n' "$device"
+    return 0
+  fi
+
+  if [ -r "$ORIGINAL" ]; then
+    printf '%s\n' "$ORIGINAL"
+    return 0
+  fi
+
+  return 1
+}
+
+get_transform() {
+  find_niri_socket || return 1
+  "$TOUCH_GESTURES_NIRI" msg --json outputs 2>/dev/null \
+    | "$TOUCH_GESTURES_JQ" -r '."DSI-1".logical.transform // empty'
+}
+
+transform_to_orientation() {
+  case "$1" in
+    normal) printf '0\n' ;;
+    90) printf '3\n' ;;
+    180) printf '2\n' ;;
+    270) printf '1\n' ;;
+    *)
+      log "unknown transform '$1', assuming normal"
+      printf '0\n'
+      ;;
+  esac
+}
+
+stop_children() {
+  for pid in "$lisgd_pid" "$hold_pid"; do
+    if [ -n "$pid" ]; then
+      kill "$pid" 2>/dev/null || true
+    fi
+  done
+
+  for pid in "$lisgd_pid" "$hold_pid"; do
+    if [ -n "$pid" ]; then
+      wait "$pid" 2>/dev/null || true
+    fi
+  done
+
+  lisgd_pid=""
+  hold_pid=""
+}
+
+start_children() {
+  local device=$1
+  local orientation=$2
+
+  "$TOUCH_GESTURES_LISGD" \
+    -d "$device" \
+    -w 1600 -h 2560 \
+    -o "$orientation" \
+    -t 150 -m 1000 \
+    -g "3,DU,*,*,R,$TOUCH_GESTURES_NIRI msg action focus-workspace-down" \
+    -g "3,UD,*,*,R,$TOUCH_GESTURES_NIRI msg action focus-workspace-up" \
+    -g "3,LR,*,*,R,$TOUCH_GESTURES_NIRI msg action focus-column-left" \
+    -g "3,RL,*,*,R,$TOUCH_GESTURES_NIRI msg action focus-column-right" \
+    -g "4,DU,*,*,R,$TOUCH_GESTURES_NIRI msg action open-overview" \
+    -g "4,UD,*,*,R,$TOUCH_GESTURES_NIRI msg action close-overview" &
+  lisgd_pid=$!
+
+  "$TOUCH_GESTURES_PY" "$TOUCH_GESTURES_SCRIPT" \
+    --device "$device" \
+    --orientation "$orientation" \
+    --niri "$TOUCH_GESTURES_NIRI" \
+    --launcher "$LAUNCHER" &
+  hold_pid=$!
+}
+
+on_exit() {
+  stop_children
+  exit 0
+}
+
+trap on_exit TERM INT
+
+while :; do
+  if ! device=$(pick_device); then
+    log "waiting for a touchscreen"
+    sleep 1
+    continue
+  fi
+
+  if ! transform=$(get_transform); then
+    log "waiting for niri output transform"
+    sleep 1
+    continue
+  fi
+
+  orientation=$(transform_to_orientation "$transform")
+
+  if [ "$device" != "$current_device" ] || [ "$orientation" != "$current_orientation" ]; then
+    stop_children
+    log "starting on $device (transform=$transform orientation=$orientation)"
+    start_children "$device" "$orientation"
+    current_device=$device
+    current_orientation=$orientation
+  elif ! kill -0 "$lisgd_pid" 2>/dev/null || ! kill -0 "$hold_pid" 2>/dev/null; then
+    log "a gesture child exited, restarting"
+    stop_children
+    start_children "$device" "$orientation"
+  fi
+
+  sleep 1
+done

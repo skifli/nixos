@@ -32,6 +32,12 @@ in
       # We use custom one cus Niri mhm
       wallpaper.engine-enabled = lib.mkForce false;
 
+      modules.niri-workspaces = {
+        min-workspace-count = 9;
+        hide-trailing-empty = false;
+        workspace-padding = 0.6;
+      };
+
       modules.custom = lib.mkAfter (
         [
           {
@@ -119,6 +125,7 @@ in
         left = [
           "dashboard"
           "clock"
+          "niri-workspaces"
           "custom-auto-rotate"
           "custom-tablet-mode"
           "custom-stylus-touch" # New!
@@ -198,6 +205,45 @@ in
         Type = "simple";
         Environment = "STYLUS_TOUCH_GRACE_SECONDS=3";
         ExecStart = "${stylusTouchPython}/bin/python ${./scripts/stylus-touch-arbitration.py}";
+        Restart = "on-failure";
+        RestartSec = 2;
+      };
+      Install.WantedBy = [ "graphical-session.target" ];
+    };
+
+    # Touchscreen gestures. lisgd handles the 3/4-finger gestures and the
+    # small Python daemon handles the bottom-edge swipe/hold. The supervisor
+    # follows the active touch device (stylus arbitration on/off) and the
+    # output transform (auto-rotate).
+    systemd.user.services.touch-gestures = {
+      Unit = {
+        Description = "Touchscreen gestures for the fydetabduo tablet";
+        PartOf = [ "graphical-session.target" ];
+        After = [
+          "graphical-session.target"
+          "stylus-touch-arbitration.service"
+        ];
+      };
+      Service = {
+        Type = "simple";
+        Environment = [
+          "PATH=${
+            pkgs.lib.makeBinPath [
+              pkgs.bash
+              pkgs.coreutils
+              pkgs.gawk
+              pkgs.jq
+              pkgs.lisgd
+              pkgs.niri
+            ]
+          }:/run/current-system/sw/bin:/etc/profiles/per-user/${userVars.username}/bin"
+          "TOUCH_GESTURES_PY=${stylusTouchPython}/bin/python"
+          "TOUCH_GESTURES_LISGD=${pkgs.lisgd}/bin/lisgd"
+          "TOUCH_GESTURES_NIRI=${pkgs.niri}/bin/niri"
+          "TOUCH_GESTURES_JQ=${pkgs.jq}/bin/jq"
+          "TOUCH_GESTURES_SCRIPT=${./scripts/touch-gestures.py}"
+        ];
+        ExecStart = "${pkgs.bash}/bin/bash ${./scripts/touch-gestures-supervisor.sh}";
         Restart = "on-failure";
         RestartSec = 2;
       };

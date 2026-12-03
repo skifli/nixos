@@ -227,6 +227,20 @@ The app toggle shortcuts will focus the application if already open, launch it i
 
 </details>
 
+### Touchscreen gestures (fydetabduo)
+
+I use `lisgd` plus a small bottom-edge hold daemon ([`touch-gestures.py`](users/fynix/scripts/touch-gestures.py)), which is kept running by [`touch-gestures-supervisor.sh`](users/fynix/scripts/touch-gestures-supervisor.sh). They follow auto-rotation and automatically switch between the original touchscreen and the stylus-arbitration clone.
+
+| Gesture                                | Action                            |
+| :------------------------------------- | :-------------------------------- |
+| Swipe up from the bottom edge          | Toggle the overview               |
+| Swipe up from the bottom edge and hold | Open the Vicinae launcher         |
+| 3-finger swipe up / down               | Focus the workspace below / above |
+| 3-finger swipe left / right            | Focus the column right / left     |
+| 4-finger swipe up / down               | Open / close the overview         |
+
+The physical keyboard's touchpad keeps niri's built-in gestures: 3-finger vertical switches workspaces, 3-finger horizontal scrolls the view, and 4-finger vertical opens the overview.
+
 ### Nirius usage
 
 Configured using [`nirius`](https://sr.ht/~tsdh/nirius/):
