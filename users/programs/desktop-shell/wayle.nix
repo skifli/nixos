@@ -80,7 +80,7 @@ lib.mkIf (hostVars.hostname != "fydetabduo") {
               show = false;
             }
           ];
-          scale = 0.55;
+          scale = 0.5;
         };
         general = {
           font-sans = "Monospace";
