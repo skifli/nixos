@@ -222,8 +222,8 @@ if [ "${1:-}" = "--check" ]; then
                 next_due=$(repeat_next_due "$next_due" "$repeat_interval")
             done
             next_due_str=$(date -d "@$next_due" "+%b %d %H:%M")
-            jq --arg id "$id" --argjson due_ts "$next_due" --arg due_str "$next_due_str" \
-                'map(if .id == $id then .due_ts = $due_ts | .due_str = $due_str | .notified = false else . end)' \
+            jq --arg id "$id" --argjson due_ts "$next_due" --arg due_str "$next_due_str" --argjson notified_ts "$due_ts" \
+                'map(if .id == $id then .due_ts = $due_ts | .due_str = $due_str | .notified = false | .last_notified_ts = $notified_ts else . end)' \
                 "$TODO_FILE" > "$TMP" && state_commit "$TODO_FILE" "$TMP"
         else
             jq --arg id "$id" 'map(if .id == $id then .notified = true else . end)' "$TODO_FILE" > "$TMP" && state_commit "$TODO_FILE" "$TMP"
@@ -445,7 +445,7 @@ if [[ "$SELECTED" == *"$ADD_HEADER"* ]]; then
        --arg due_str "$DUE_STR" \
        --argjson on_startup "$ON_STARTUP" \
        --argjson repeat_interval "$REPEAT_INTERVAL" \
-       '. += [{"id": $id, "text": $text, "done": false, "due_ts": $due_ts, "due_str": $due_str, "on_startup": $on_startup, "repeat_interval": $repeat_interval, "notified": false}]' \
+       '. += [{"id": $id, "text": $text, "done": false, "due_ts": $due_ts, "due_str": $due_str, "on_startup": $on_startup, "repeat_interval": $repeat_interval, "notified": false, "last_notified_ts": null}]' \
        "$TODO_FILE" > "$TMP" && state_commit "$TODO_FILE" "$TMP"
 
     if [ "$ON_STARTUP" = "true" ]; then
@@ -487,7 +487,7 @@ $COMPLETED_ITEMS"
         case "$(echo "$HIST_ACT_SEL" | tr '[:upper:]' '[:lower:]')" in
             *"restore"*)
                 TMP=$(mktemp)
-                jq --arg id "$HIST_ID" 'map(if .id == $id then .done = false | .notified = false else . end)' "$TODO_FILE" > "$TMP" && state_commit "$TODO_FILE" "$TMP"
+                jq --arg id "$HIST_ID" 'map(if .id == $id then .done = false | .notified = false | .last_notified_ts = null else . end)' "$TODO_FILE" > "$TMP" && state_commit "$TODO_FILE" "$TMP"
                 notify-send -e -u low -a "todos" -i "$HOME/.local/share/misc/niri-icon.svg" "Task restored"
                 ;;
             *"delete"*)
@@ -502,19 +502,65 @@ else
     TODO_ID=$(echo "$ACTIVE_TODOS_JSON" | jq -r --arg sel "$SELECTED" '.[] | select(.display == $sel) | .id' | head -n1)
     [ -z "$TODO_ID" ] && exit 0
 
-    ACTION_MENU="1. Mark Completed
+    REPEAT_TYPE=$(jq -r --arg id "$TODO_ID" '.[] | select(.id == $id) | (.repeat_interval // "none")' "$TODO_FILE" | head -n1)
+    if [ "$REPEAT_TYPE" != "none" ]; then
+        ACTION_MENU="1. Mark This Occurrence Done
+2. Stop Repeating (move to history)
+3. Change Reminder Preset
+4. Edit Task Text
+5. Delete Permanently"
+        ACTION_LINES=5
+    else
+        ACTION_MENU="1. Mark Completed
 2. Change Reminder Preset
 3. Edit Task Text
 4. Delete Permanently"
-    ACTION_SEL=$(echo "$ACTION_MENU" | fuzzel_prompt "Action: " "$ACTION_MENU" 4)
+        ACTION_LINES=4
+    fi
+    ACTION_SEL=$(echo "$ACTION_MENU" | fuzzel_prompt "Action: " "$ACTION_MENU" "$ACTION_LINES")
 
     ACT_LOWER=$(echo "$ACTION_SEL" | tr '[:upper:]' '[:lower:]')
+    TODO_TEXT=$(jq -r --arg id "$TODO_ID" '.[] | select(.id == $id) | .text' "$TODO_FILE" | head -n1)
 
     case "$ACT_LOWER" in
-        *"completed"*)
+        *"stop"*)
             TMP=$(mktemp)
-            jq --arg id "$TODO_ID" 'map(if .id == $id then .done = true else . end)' "$TODO_FILE" > "$TMP" && state_commit "$TODO_FILE" "$TMP"
-            notify-send -e -u low -a "todos" -i "$HOME/.local/share/misc/niri-icon.svg" "Task completed"
+            jq --arg id "$TODO_ID" 'map(if .id == $id then .done = true | .last_notified_ts = null else . end)' "$TODO_FILE" > "$TMP" && state_commit "$TODO_FILE" "$TMP"
+            notify-send -e -u low -a "todos" -i "$HOME/.local/share/misc/niri-icon.svg" "Series completed" "$TODO_TEXT"
+            ;;
+        *"occurrence"*|*"completed"*)
+            DUE_TS_CURRENT=$(jq -r --arg id "$TODO_ID" '.[] | select(.id == $id) | .due_ts // empty' "$TODO_FILE" | head -n1)
+            LAST_NOTIFIED=$(jq -r --arg id "$TODO_ID" '.[] | select(.id == $id) | .last_notified_ts // empty' "$TODO_FILE" | head -n1)
+            if [ "$REPEAT_TYPE" != "none" ] && [ -n "$DUE_TS_CURRENT" ]; then
+                NOW=$(date +%s)
+                if [ -n "$LAST_NOTIFIED" ]; then
+                    # --check already rolled this series past the occurrence
+                    # that was notified, so keep the current next due date.
+                    NEXT_DUE="$DUE_TS_CURRENT"
+                else
+                    # Completed early: skip the upcoming occurrence.
+                    NEXT_DUE=$(repeat_next_due "$DUE_TS_CURRENT" "$REPEAT_TYPE") || NEXT_DUE=""
+                fi
+                while [ -n "$NEXT_DUE" ] && [ "$NEXT_DUE" -le "$NOW" ]; do
+                    NEXT_DUE=$(repeat_next_due "$NEXT_DUE" "$REPEAT_TYPE") || { NEXT_DUE=""; break; }
+                done
+                if [ -n "$NEXT_DUE" ]; then
+                    NEXT_DUE_STR=$(format_ts_str "$NEXT_DUE")
+                    TMP=$(mktemp)
+                    jq --arg id "$TODO_ID" --argjson due_ts "$NEXT_DUE" --arg due_str "$NEXT_DUE_STR" \
+                        'map(if .id == $id then .done = false | .due_ts = $due_ts | .due_str = $due_str | .notified = false | .last_notified_ts = null else . end)' \
+                        "$TODO_FILE" > "$TMP" && state_commit "$TODO_FILE" "$TMP"
+                    notify-send -e -u low -a "todos" -i "$HOME/.local/share/misc/niri-icon.svg" "Occurrence completed" "$TODO_TEXT (next: $NEXT_DUE_STR)"
+                else
+                    TMP=$(mktemp)
+                    jq --arg id "$TODO_ID" 'map(if .id == $id then .done = true | .last_notified_ts = null else . end)' "$TODO_FILE" > "$TMP" && state_commit "$TODO_FILE" "$TMP"
+                    notify-send -e -u low -a "todos" -i "$HOME/.local/share/misc/niri-icon.svg" "Task completed" "$TODO_TEXT"
+                fi
+            else
+                TMP=$(mktemp)
+                jq --arg id "$TODO_ID" 'map(if .id == $id then .done = true else . end)' "$TODO_FILE" > "$TMP" && state_commit "$TODO_FILE" "$TMP"
+                notify-send -e -u low -a "todos" -i "$HOME/.local/share/misc/niri-icon.svg" "Task completed" "$TODO_TEXT"
+            fi
             ;;
         *"change"*)
             TIME_PRESETS="1. In 1 Hour
@@ -539,7 +585,7 @@ else
                --arg due_str "$DUE_STR" \
                --argjson on_startup "$ON_STARTUP" \
                --argjson repeat_interval "$REPEAT_INTERVAL" \
-               'map(if .id == $id then .due_ts = $due_ts | .due_str = $due_str | .on_startup = $on_startup | .repeat_interval = $repeat_interval | .notified = false else . end)' \
+               'map(if .id == $id then .due_ts = $due_ts | .due_str = $due_str | .on_startup = $on_startup | .repeat_interval = $repeat_interval | .notified = false | .last_notified_ts = null else . end)' \
                "$TODO_FILE" > "$TMP" && state_commit "$TODO_FILE" "$TMP"
             notify-send -e -u low -a "todos" -i "$HOME/.local/share/misc/niri-icon.svg" "Reminder updated"
             ;;
