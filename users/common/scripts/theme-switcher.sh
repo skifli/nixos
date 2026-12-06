@@ -58,6 +58,23 @@ if [ -x "$SWITCH_BIN" ]; then
     /run/current-system/sw/bin/systemctl --user try-restart xdg-desktop-portal.service 2>/dev/null || true
     /run/current-system/sw/bin/systemctl --user try-restart plasma-xdg-desktop-portal-kde.service 2>/dev/null || true
 
+    # Restarting the host portal drops the SettingChanged signal for apps that
+    # were already running, so they keep the appearance they read at launch.
+    # Toggle the setting once to make the new portal emit it again. This is a
+    # brief flash, but it avoids restarting Ghostty, Zed and Anytype after a
+    # theme switch.
+    if [ -x /run/current-system/sw/bin/gsettings ]; then
+        if [ "$TARGET" = "dark" ]; then
+            /run/current-system/sw/bin/gsettings set org.gnome.desktop.interface color-scheme 'prefer-light' 2>/dev/null || true
+            sleep 0.1
+            /run/current-system/sw/bin/gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
+        else
+            /run/current-system/sw/bin/gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' 2>/dev/null || true
+            sleep 0.1
+            /run/current-system/sw/bin/gsettings set org.gnome.desktop.interface color-scheme 'prefer-light' 2>/dev/null || true
+        fi
+    fi
+
     # Niri workspace layout refresh transitions
     # niri msg action do-screen-transition -d 1000 2>/dev/null || true
     # Got annoyed at the screen transition being a bit haphazard and yeah...

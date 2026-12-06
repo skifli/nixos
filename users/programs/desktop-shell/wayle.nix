@@ -366,7 +366,7 @@ lib.mkIf (hostVars.hostname != "fydetabduo") {
             yellow = "#c4b28a";
           };
           rounding = "none";
-          scale = 0.75;
+          scale = 0.68;
         };
         wallpaper = {
           engine-enabled = false;
