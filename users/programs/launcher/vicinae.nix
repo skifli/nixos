@@ -275,7 +275,7 @@
             "power:power-off"
           ];
 
-          close_on_focus_loss = true;
+          close_on_focus_loss = false;
           pop_to_root_on_close = true;
           pop_on_backspace = true;
           escape_key_behavior = "";
