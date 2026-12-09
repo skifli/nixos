@@ -292,10 +292,18 @@ CUTOFF=$(( $(date +%s) - MAX_AGE_DAYS * 86400 ))
 notify_run_transitions() {
     local ack_json tracked initialized run id repo workflow title conclusion status previous sha
     local now_iso start_events group all_terminal oldest_finished finished_epoch now_epoch payload
+    local last_poll new_session=0 now_epoch_session
     ack_json=$(cat "$ACK_FILE")
     tracked=$(jq -c 'if type == "object" then . else {} end' "$WATCH_FILE")
     initialized=$(jq -r '._initialized // false' <<<"$tracked")
     now_iso=$(date -Is)
+    # A long gap between polls means this is a new login/shell session, not a
+    # continuation of the previous one. Suppress the backlog on the first poll.
+    now_epoch_session=$(date +%s)
+    last_poll=$(stat -c %Y "$WATCH_FILE" 2>/dev/null || echo 0)
+    if [[ "$initialized" == "true" ]] && (( last_poll > 0 && now_epoch_session - last_poll > ${CI_STATUS_SESSION_GAP:-600} )); then
+        new_session=1
+    fi
 
     # Migrate state from versions that notified per run. Already-finished
     # entries were announced; anything still running can still notify later.
@@ -369,9 +377,10 @@ notify_run_transitions() {
         fi
     done < <(jq -c --argjson cutoff "$CUTOFF" 'map(select((.createdAt | fromdateiso8601) >= $cutoff))[]' <<<"$ALL_RUNS_JSON")
 
-    # First ever poll: don't replay history, but keep watching runs that are
-    # still in flight so their result is announced later.
-    if [[ "$initialized" != "true" ]]; then
+    # First ever poll, or first poll after a long gap (new shell/session):
+    # don't replay history, but keep watching runs that are still in flight
+    # so their result is announced later.
+    if [[ "$initialized" != "true" || "$new_session" == "1" ]]; then
         tracked=$(jq -c '
             with_entries(
               if (.key | startswith("_")) then .
@@ -509,7 +518,13 @@ notify_run_transitions() {
         ' <<<"$tracked")
     fi
 
-    printf '%s\n' "$(jq '._initialized = true' <<<"$tracked")" | atomic_write "$WATCH_FILE"
+    # Don't mark an empty first snapshot as initialised: a failed network/API
+    # poll would otherwise make the next successful poll replay the backlog.
+    if [[ "$initialized" == "true" || "$ALL_RUNS_JSON" != "[]" ]]; then
+        printf '%s\n' "$(jq '._initialized = true' <<<"$tracked")" | atomic_write "$WATCH_FILE"
+    else
+        printf '%s\n' "$(jq '._initialized = false' <<<"$tracked")" | atomic_write "$WATCH_FILE"
+    fi
 }
 
 summarize_status() {
