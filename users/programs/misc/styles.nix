@@ -178,6 +178,10 @@ in
     systemd.user.services.auto-theme-check = {
       Unit = {
         Description = "Solar position watcher and theme switcher daemon";
+        # switch-to-configuration reexecs the user manager. Running the first
+        # theme check alongside the compositor can kill uwsm's startup wait,
+        # so wait until the graphical session is fully up.
+        After = [ "graphical-session.target" ];
         X-SwitchMethod = "keep-old"; # Preven sd-switch in HM from restaring this service
       };
       Service = {
