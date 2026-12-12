@@ -80,7 +80,7 @@ lib.mkIf (hostVars.hostname != "fydetabduo") {
               show = false;
             }
           ];
-          scale = 0.55;
+          scale = 0.50;
         };
         general = {
           font-sans = "Monospace";
@@ -365,8 +365,8 @@ lib.mkIf (hostVars.hostname != "fydetabduo") {
             surface = "#181616";
             yellow = "#c4b28a";
           };
-          rounding = "none";
-          scale = 0.75;
+          rounding = "small";
+          scale = 0.70;
         };
         wallpaper = {
           engine-enabled = false;
