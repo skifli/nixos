@@ -25,6 +25,7 @@
         "markdownlint"
         "markdown-snippets"
         "nix"
+        "slint"
       ];
 
       # Declare and inject extra system packages directly into the environment where the Zed editor runs
