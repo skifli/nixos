@@ -113,9 +113,14 @@ in
             notify-send -a niri -i "/home/${userVars.username}/.local/share/misc/niri-icon.svg" -u low -t 2500 "Auto-rotate" "Paused while sleep is inhibited"
           elif systemctl --user is-active niri-rotate >/dev/null 2>&1; then
             systemctl --user stop niri-rotate
+            # Record the explicit OFF: niri-rotate.service uses this file, so
+            # a Home Manager switch from a theme change (or anything else that
+            # tries to start the unit) cannot just bring auto-rotation back.
+            touch "$HOME/.local/state/niri-rotate-disabled"
             notify-send -a niri -i "/home/${userVars.username}/.local/share/misc/niri-icon.svg" -u low -t 2500 "Auto-rotate" "Auto-rotate disabling..."
           else
             systemctl --user start niri-rotate
+            rm -f "$HOME/.local/state/niri-rotate-disabled"
             notify-send -a niri -i "/home/${userVars.username}/.local/share/misc/niri-icon.svg" -u low -t 2500 "Auto-rotate" "Auto-rotate enabling..."
           fi
         '';
@@ -253,14 +258,36 @@ in
     # Include an input override file that the rotation daemon updates
     # with the correct tablet calibration-matrix for the current orientation.
     # (touch needs no calibration: niri transforms touch with the output itself)
+    #
+    # TWO files, deliberately:
+    #
+    # * `input-override.kdl` is owned by Home Manager and is only a boot-time
+    #   fallback, so the stylus is right before the rotation daemon has run.
+    # * `input-override-live.kdl` is owned *entirely* by the rotation daemon.
+    #
+    # Home Manager must NOT own the live file. Its activation `link` script
+    # renames a non-symlink target to `<name>.hm-backup` before it re-links, so
+    # every theme switch (which runs a full Home Manager activation) used to
+    # move the daemon's calibration matrix aside and replace it with this static
+    # default. niri's config watcher polls every 500 ms and loads the config the
+    # instant the main config symlink is re-pointed, so it regularly caught that
+    # window with the include missing - and a missing *non-optional* include is
+    # a trigger for a big ah error popup in niri. Therefore, it is where the
+    # `niri validate` errors came from.
+    #
+    # Both includes are therefore `optional=true`, which niri downgrades to a
+    # warning, so where one is absent it can never fail the whole config.
+    #
+    # Order matters: niri merges `input` as it parses (positional includes) and a
+    # later value overrides an earlier one, so the live calibration is listed
+    # last and will override whenever it is present.
     wayland.windowManager.niri.extraConfig = ''
-      include "input-override.kdl"
+      include optional=true "input-override.kdl"
+      include optional=true "input-override-live.kdl"
     '';
 
-    # Input override file for the niri rotation daemon.
-    # niri includes this via the `include "input-override.kdl"` line added
-    # through extraConfig above. The rotation daemon replaces this symlink with
-    # a regular file containing the calibration-matrix for the current orientation.
+    # Boot-time fallback calibration (Home Manager owned, never written to).
+    # `normal` is niri's transform value for the sensor's landscape reading.
     #
     # NOTE: the tablet section deliberately omits `map-to-output`. niri applies
     # aspect-ratio correction for some reasons to tablets that are mapped to an
@@ -284,12 +311,17 @@ in
     # landscape. niri's touch option applies the output transform itself (so touch
     # needs no calibration), but tablets do NOT follow the transform, so this
     # daemon reads monitor-sensor (accelerometer), rotates the niri output, and
-    # writes the matching tablet calibration-matrix to ~/.config/niri/input-override.kdl.
+    # writes the matching tablet calibration-matrix to
+    # ~/.config/niri/input-override-live.kdl (a file Home Manager does not own).
     systemd.user.services.niri-rotate = {
       Unit = {
         Description = "niri-native auto-rotation daemon";
         PartOf = [ "graphical-session.target" ];
         After = [ "graphical-session.target" ];
+        # So a theme switch does not restart the service.
+        X-SwitchMethod = "keep-old";
+        # Explicit off file for the user (Wayle bar module).
+        ConditionPathExists = [ "!/home/${userVars.username}/.local/state/niri-rotate-disabled" ];
       };
       Service = {
         Type = "simple";
@@ -354,16 +386,27 @@ in
                                 esac
                               }
 
+                              # Live calibration file. Owned by this daemon only -
+                              # Home Manager deliberately does not manage it, so an
+                              # activation can never move it aside and leave niri
+                              # with a missing include (see extraConfig above).
+                              LIVE_OVERRIDE="$HOME/.config/niri/input-override-live.kdl"
+
                               write_input_override() {
                                 local matrix="$1"
-                                rm -f "$HOME/.config/niri/input-override.kdl"
-                                cat > "$HOME/.config/niri/input-override.kdl" <<OVERRIDE
+                                local tmp
+                                tmp="$LIVE_OVERRIDE.tmp"
+                                cat > "$tmp" <<OVERRIDE
           input {
             tablet {
               calibration-matrix ''${matrix};
             }
           }
           OVERRIDE
+                                # Atomic replace: niri's config watcher polls every
+                                # 500 ms, so an in-place rewrite could be read
+                                # half-written.
+                                mv -f "$tmp" "$LIVE_OVERRIDE"
                               }
 
                               apply_orientation() {
@@ -388,6 +431,13 @@ in
                               }
 
                               LAST_ORIENTATION=""
+
+                              # Seed the live override if it is missing (first boot, or
+                              # after systemd-tmpfiles cleared it), using the landscape
+                              # default that the Home Manager fallback also uses.
+                              if [ ! -e "$LIVE_OVERRIDE" ]; then
+                                write_input_override "$(get_calibration normal)"
+                              fi
 
                               echo "niri-rotate: starting monitor-sensor (socket=$NIRI_SOCKET)..."
 

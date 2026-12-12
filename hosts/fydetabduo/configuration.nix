@@ -184,7 +184,14 @@ in
     # Home Manager and the graphical session start.
     "r /home/${primaryUser}/.local/state/systemd-inhibit-bag.pid - - - -"
     "r /home/${primaryUser}/.local/state/niri-rotate-sleep-inhibit - - - -"
+    # Manual overrides are boot toggles: auto-rotate defaults back on after a
+    # reboot, so this is cleared with the other per-boot rotation state. It only
+    # has to outlive a theme switch within a session.
+    "r /home/${primaryUser}/.local/state/niri-rotate-disabled - - - -"
+    # Both niri include files are re-derived at login (Home Manager re-links the
+    # fallback, the daemon re-seeds the live one).
     "r /home/${primaryUser}/.config/niri/input-override.kdl - - - -"
+    "r /home/${primaryUser}/.config/niri/input-override-live.kdl - - - -"
     "d /tmp/.X11-unix 1777 root root -"
   ];
 
