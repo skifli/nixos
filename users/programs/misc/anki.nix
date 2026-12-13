@@ -2,7 +2,7 @@
   commonHostVars,
   config,
   hostVars,
-  inputs,
+  iv1.8.0
   lib,
   pkgs,
   userVars,
@@ -104,7 +104,7 @@ let
       owner = "baraklevy20";
       repo = "memory-forest";
       rev = finalAttrs.version;
-      hash = "sha256-hFAXCAU0FQIMPCFXcQ4JVrMmrSGZpsiaqhpdzzi7oKA=";
+      hash = "sha256-lfn7Xbc8kM0SO08YwU7YxMjisUpJECJx/cZRsEMv5bc=";
     };
     sourceRoot = "${finalAttrs.src.name}";
   });
