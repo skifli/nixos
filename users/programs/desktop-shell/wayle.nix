@@ -6,6 +6,10 @@
   ...
 }:
 lib.mkIf (hostVars.hostname != "fydetabduo") {
+  nixpkgs.overlays = [
+    (import ../../../overlays/wayle-systray-dedupe.nix)
+  ];
+
   environment.systemPackages = with pkgs; [
     awww # Was getting this error - `could not apply wallpaper from config change, error: neither awww nor swww found in PATH, monitor: *`
   ];

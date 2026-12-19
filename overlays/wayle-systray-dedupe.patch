@@ -1,0 +1,222 @@
+diff -ruN wayle-systray-0.1.3/src/watcher/discovery.rs wayle-systray-0.1.3-patched/src/watcher/discovery.rs
+--- a/src/watcher/discovery.rs	2006-07-24 02:21:28.000000000 +0100
++++ b/src/watcher/discovery.rs	2026-12-17 15:24:26.651885172 +0000
+@@ -5,15 +5,19 @@
+ use tracing::{debug, info, warn};
+ use zbus::{Connection, fdo::DBusProxy, names::OwnedBusName};
+ 
+-use super::register_item;
+-use crate::{events::TrayEvent, proxy::status_notifier_item::StatusNotifierItemProxy};
++use super::{RegisteredItem, register_item};
++use crate::{
++    events::TrayEvent,
++    proxy::status_notifier_item::StatusNotifierItemProxy,
++    types::ITEM_OBJECT_PATH,
++};
+ 
+ const PROBE_TIMEOUT: Duration = Duration::from_millis(500);
+ 
+ /// Scans the bus for SNI items that didn't re-register after a watcher restart.
+ pub(crate) fn spawn_orphan_scan(
+     connection: Connection,
+-    registered_items: Arc<RwLock<Vec<String>>>,
++    registered_items: Arc<RwLock<Vec<RegisteredItem>>>,
+     event_tx: broadcast::Sender<TrayEvent>,
+     cancellation_token: CancellationToken,
+     own_name: String,
+@@ -30,7 +34,7 @@
+ #[allow(clippy::cognitive_complexity)]
+ async fn scan_bus(
+     connection: Connection,
+-    registered_items: Arc<RwLock<Vec<String>>>,
++    registered_items: Arc<RwLock<Vec<RegisteredItem>>>,
+     event_tx: broadcast::Sender<TrayEvent>,
+     cancellation_token: CancellationToken,
+     own_name: String,
+@@ -53,7 +57,7 @@
+ 
+         let name_str = bus_name.as_str();
+ 
+-        if is_registered(&registered_items, name_str).await {
++        if is_registered(&registered_items, name_str, ITEM_OBJECT_PATH).await {
+             continue;
+         }
+ 
+@@ -61,7 +65,16 @@
+             continue;
+         }
+ 
+-        if register_item(name_str, &registered_items, &event_tx, &connection).await {
++        if register_item(
++            name_str,
++            name_str,
++            ITEM_OBJECT_PATH,
++            &registered_items,
++            &event_tx,
++            &connection,
++        )
++        .await
++        {
+             info!(service = %name_str, "recovered orphaned SNI item");
+             found += 1;
+         }
+@@ -103,13 +116,16 @@
+     Some(candidates)
+ }
+ 
+-async fn is_registered(items: &Arc<RwLock<Vec<String>>>, bus_name: &str) -> bool {
++async fn is_registered(
++    items: &Arc<RwLock<Vec<RegisteredItem>>>,
++    owner: &str,
++    path: &str,
++) -> bool {
+     let items = items.read().await;
+-    let prefix = format!("{bus_name}/");
+ 
+     items
+         .iter()
+-        .any(|registered| registered == bus_name || registered.starts_with(&prefix))
++        .any(|item| item.owner == owner && item.path == path)
+ }
+ 
+ async fn probe_sni(connection: &Connection, bus_name: &str) -> bool {
+diff -ruN wayle-systray-0.1.3/src/watcher/mod.rs wayle-systray-0.1.3-patched/src/watcher/mod.rs
+--- a/src/watcher/mod.rs	2006-07-24 02:21:28.000000000 +0100
++++ b/src/watcher/mod.rs	2026-12-17 15:24:26.641885101 +0000
+@@ -14,9 +14,16 @@
+ use super::{
+     error::Error,
+     events::TrayEvent,
+-    types::{PROTOCOL_VERSION, WATCHER_INTERFACE, WATCHER_OBJECT_PATH},
++    types::{ITEM_OBJECT_PATH, PROTOCOL_VERSION, WATCHER_INTERFACE, WATCHER_OBJECT_PATH},
+ };
+ 
++#[derive(Debug, Clone)]
++pub(crate) struct RegisteredItem {
++    pub service: String,
++    pub owner: String,
++    pub path: String,
++}
++
+ #[derive(Debug)]
+ pub(crate) struct StatusNotifierWatcher {
+     #[debug(skip)]
+@@ -26,13 +33,15 @@
+     #[debug(skip)]
+     pub cancellation_token: CancellationToken,
+ 
+-    pub registered_items: Arc<RwLock<Vec<String>>>,
++    pub registered_items: Arc<RwLock<Vec<RegisteredItem>>>,
+     pub registered_hosts: Arc<RwLock<Vec<String>>>,
+ }
+ 
+ pub(crate) async fn register_item(
+     service: &str,
+-    registered_items: &Arc<RwLock<Vec<String>>>,
++    owner: &str,
++    path: &str,
++    registered_items: &Arc<RwLock<Vec<RegisteredItem>>>,
+     event_tx: &broadcast::Sender<TrayEvent>,
+     connection: &Connection,
+ ) -> bool {
+@@ -40,10 +49,17 @@
+ 
+     {
+         let mut items = registered_items.write().await;
+-        if items.contains(&service) {
++        if items
++            .iter()
++            .any(|item| item.owner == owner && item.path == path)
++        {
+             return false;
+         }
+-        items.push(service.clone());
++        items.push(RegisteredItem {
++            service: service.clone(),
++            owner: owner.to_string(),
++            path: path.to_string(),
++        });
+     }
+ 
+     let _ = event_tx.send(TrayEvent::ItemRegistered(service.clone()));
+@@ -73,19 +89,23 @@
+         #[zbus(header)] header: Header<'_>,
+         service: String,
+     ) -> fdo::Result<()> {
+-        let full_service = if service.starts_with('/') {
+-            let sender = header
+-                .sender()
+-                .ok_or_else(|| fdo::Error::Failed("No sender in D-Bus message header".into()))?;
+-            format!("{sender}{service}")
++        let sender = header
++            .sender()
++            .ok_or_else(|| fdo::Error::Failed("No sender in D-Bus message header".into()))?
++            .to_string();
++
++        let (full_service, path) = if service.starts_with('/') {
++            (format!("{sender}{service}"), service)
+         } else {
+-            service
++            (service, ITEM_OBJECT_PATH.to_string())
+         };
+ 
+         info!(service = %full_service, "registering StatusNotifierItem");
+ 
+         register_item(
+             &full_service,
++            &sender,
++            &path,
+             &self.registered_items,
+             &self.event_tx,
+             &self.zbus_connection,
+@@ -124,7 +144,12 @@
+ 
+     #[zbus(property)]
+     async fn registered_status_notifier_items(&self) -> Vec<String> {
+-        self.registered_items.read().await.clone()
++        self.registered_items
++            .read()
++            .await
++            .iter()
++            .map(|item| item.service.clone())
++            .collect()
+     }
+ 
+     #[zbus(property)]
+diff -ruN wayle-systray-0.1.3/src/watcher/monitoring.rs wayle-systray-0.1.3-patched/src/watcher/monitoring.rs
+--- a/src/watcher/monitoring.rs	2006-07-24 02:21:28.000000000 +0100
++++ b/src/watcher/monitoring.rs	2026-12-17 15:24:26.632885036 +0000
+@@ -6,7 +6,7 @@
+ use wayle_traits::ServiceMonitoring;
+ use zbus::{Connection, fdo::DBusProxy};
+ 
+-use super::StatusNotifierWatcher;
++use super::{RegisteredItem, StatusNotifierWatcher};
+ use crate::{
+     error::Error,
+     events::TrayEvent,
+@@ -80,7 +80,7 @@
+ 
+ pub(crate) async fn unregister_item(
+     bus_name: &str,
+-    registered_items: &Arc<RwLock<Vec<String>>>,
++    registered_items: &Arc<RwLock<Vec<RegisteredItem>>>,
+     event_tx: &broadcast::Sender<TrayEvent>,
+     connection: &Connection,
+ ) -> Result<(), Error> {
+@@ -89,9 +89,12 @@
+         let prefix = format!("{bus_name}/");
+ 
+         let mut removed = Vec::new();
+-        items.retain(|s| {
+-            if s == bus_name || s.starts_with(&prefix) {
+-                removed.push(s.clone());
++        items.retain(|item| {
++            if item.service == bus_name
++                || item.service.starts_with(&prefix)
++                || item.owner == bus_name
++            {
++                removed.push(item.service.clone());
+                 false
+             } else {
+                 true
