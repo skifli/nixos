@@ -12,7 +12,7 @@
 # Example shows RSS and GitHub live folders in the Research and Work spaces.
 { profileConfig }:
 let
-  spaces = profileConfig.spaces;
+  inherit (profileConfig) spaces;
   # IDs are derived from the `liveFolders.<name>` paths.
   # RSS feeds require a valid RSS/Atom URL.
   # GitHub kinds use the browser's logged-in session.

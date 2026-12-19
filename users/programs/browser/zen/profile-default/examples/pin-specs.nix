@@ -3,7 +3,7 @@
 { profileConfig }:
 let
   containers = import ./containers.nix;
-  spaces = profileConfig.spaces;
+  inherit (profileConfig) spaces;
   positions = import ./positions.nix;
   specs = {
     # Personal Space

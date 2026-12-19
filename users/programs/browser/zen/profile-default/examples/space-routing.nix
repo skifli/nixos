@@ -11,7 +11,7 @@
 # matchType options: "contains" (default), "regex", "startsWith", "endsWith", "equals"
 { profileConfig }:
 let
-  spaces = profileConfig.spaces;
+  inherit (profileConfig) spaces;
 in
 {
   # Link previews / external opens with no matching rule land here.

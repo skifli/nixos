@@ -2,7 +2,7 @@
 # Reference the final pin option IDs so Zen can derive them from their paths.
 { profileConfig }:
 let
-  pins = profileConfig.pins;
+  inherit (profileConfig) pins;
 
   mkJoinedTabs = builtins.mapAttrs (
     _: spec: {
