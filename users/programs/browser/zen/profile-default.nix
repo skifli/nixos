@@ -2,6 +2,7 @@
   hostVars,
   inputs,
   pkgs,
+  profileConfig,
   ...
 }:
 let
@@ -9,9 +10,9 @@ let
   bookmarks = import ./profile-default/bookmarks.nix;
   search = import ./profile-default/search.nix { inherit pkgs; };
   containers = import ./profile-default/hidden/containers.nix;
-  pins = import ./profile-default/hidden/pins.nix;
-  liveFolders = import ./profile-default/hidden/live-folders.nix;
-  joinedTabs = import ./profile-default/joined-tabs.nix;
+  pins = import ./profile-default/hidden/pins.nix { inherit profileConfig; };
+  liveFolders = import ./profile-default/hidden/live-folders.nix { inherit profileConfig; };
+  joinedTabs = import ./profile-default/joined-tabs.nix { inherit profileConfig; };
   presets = import ./profile-default/presets.nix;
   spaces = import ./profile-default/hidden/spaces.nix;
   spaceRouting = import ./profile-default/hidden/space-routing.nix;

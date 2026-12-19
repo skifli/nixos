@@ -9,8 +9,9 @@
 # workspace uuid — declare it here without braces, exactly like `pins.workspace`.
 #
 # matchType options: "contains" (default), "regex", "startsWith", "endsWith", "equals"
+{ profileConfig }:
 let
-  spaces = import ./spaces.nix;
+  spaces = profileConfig.spaces;
 in
 {
   # Link previews / external opens with no matching rule land here.
@@ -49,22 +50,16 @@ in
 /*
   spaces = {
     "Personal" = {
-      id = personalID;
-
       routes."Personal Docs" = {
         reference = "docs."; # matchType = "startsWith"
       };
     };
     "Work" = {
-      id = workID;
-
       routes."GitHub" = {
         reference = "github.com"; # matchType = "contains"
       };
     };
     "Research" = {
-      id = researchID;
-
       routes."arXiv" = {
         reference = "arxiv.org"; # matchType = "contains"
       };

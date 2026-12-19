@@ -9,16 +9,16 @@
 # Keep "zen.window-sync.enabled" = true (the default) or Zen may drop the
 # entries on restore.
 #
-# Example shows RSS and GitHub live folders in the Research space.
+# Example shows RSS and GitHub live folders in the Research and Work spaces.
+{ profileConfig }:
 let
-  spaces = import ./spaces.nix;
-  # UUIDs are stable identifiers; generate with `uuidgen` or similar.
+  spaces = profileConfig.spaces;
+  # IDs are derived from the `liveFolders.<name>` paths.
   # RSS feeds require a valid RSS/Atom URL.
   # GitHub kinds use the browser's logged-in session.
 in
 {
   "RSS - Tech News" = {
-    id = "zen-live-folder-rss-tech-news";
     kind = "rss";
     position = 1;
     workspace = spaces.Research.id;
@@ -30,7 +30,6 @@ in
   };
 
   "RSS - Research Papers" = {
-    id = "zen-live-folder-rss-research";
     kind = "rss";
     position = 2;
     workspace = spaces.Research.id;
@@ -40,7 +39,6 @@ in
   };
 
   "GitHub Pull Requests" = {
-    id = "zen-live-folder-github-prs";
     kind = "github:pull-requests";
     position = 3;
     workspace = spaces.Work.id;
@@ -52,7 +50,6 @@ in
   };
 
   "GitHub Issues" = {
-    id = "zen-live-folder-github-issues";
     kind = "github:issues";
     position = 4;
     workspace = spaces.Work.id;

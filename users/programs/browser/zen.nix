@@ -32,7 +32,7 @@ in
   home-manager = {
     sharedModules = [ inputs.zen-browser.homeModules.beta ];
 
-    users.${userVars.username} = _: {
+    users.${userVars.username} = { config, ... }: {
       home.packages = with pkgs; [
         kdePackages.kdialog
         speechd
@@ -62,7 +62,10 @@ in
 
         policies = import ./zen/policies.nix { inherit hostVars pkgs; };
         languagePacks = [ hostVars.locale-simple ];
-        profiles.default = import ./zen/profile-default.nix { inherit hostVars inputs pkgs; };
+        profiles.default = import ./zen/profile-default.nix {
+          inherit hostVars inputs pkgs;
+          profileConfig = config.programs.zen-browser.profiles.default;
+        };
       };
     };
   };

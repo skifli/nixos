@@ -1,7 +1,8 @@
 # Joined tabs create Zen split-view groups.
-# Use the stable tab IDs from declared pins.
+# Reference the final pin option IDs so Zen can derive them from their paths.
+{ profileConfig }:
 let
-  pins = import ./hidden/pins.nix;
+  pins = profileConfig.pins;
 
   mkJoinedTabs = builtins.mapAttrs (
     _: spec: {
