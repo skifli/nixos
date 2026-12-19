@@ -1,10 +1,44 @@
 {
+  commonHostVars,
   hostVars,
   lib,
   pkgs,
   userVars,
   ...
 }:
+let
+  # GTK's base font (the portal's org.gnome.desktop.interface font-name) sets
+  # the root rem size Wayle's CSS is built on. Wayle's general.font-sans only
+  # changes the widget font family (Monospace), not this size basis.
+  gtkFont = "${commonHostVars.fonts.sansSerif.name} ${toString commonHostVars.fonts.sizes.applications}";
+
+  # Wait for the settings portal to publish that font before Wayle starts.
+  # Without this, a portal start race leaves GTK4 on its 11pt fallback font
+  # instead of the configured 10pt, making every Wayle rem-based size drift.
+  waitForSettingsPortal = pkgs.writeShellScript "wayle-wait-for-settings-portal" ''
+    set -u
+
+    expected=${lib.escapeShellArg gtkFont}
+    gdbus=${lib.getExe' pkgs.glib "gdbus"}
+    grep=${lib.getExe' pkgs.gnugrep "grep"}
+    sleep=${lib.getExe' pkgs.coreutils "sleep"}
+    timeout=${lib.getExe' pkgs.coreutils "timeout"}
+
+    for _ in {1..30}; do
+      if "$timeout" 0.25 "$gdbus" call --session \
+          --dest org.freedesktop.portal.Desktop \
+          --object-path /org/freedesktop/portal/desktop \
+          --method org.freedesktop.portal.Settings.Read \
+          org.gnome.desktop.interface font-name 2>/dev/null \
+          | "$grep" -Fq -- "$expected"; then
+        exit 0
+      fi
+      "$sleep" 0.1
+    done
+
+    echo "wayle: settings portal did not report GTK font '$expected'; starting anyway" >&2
+  '';
+in
 lib.mkIf (hostVars.hostname != "fydetabduo") {
   nixpkgs.overlays = [
     (import ../../../overlays/wayle-systray-dedupe.nix)
@@ -84,7 +118,9 @@ lib.mkIf (hostVars.hostname != "fydetabduo") {
               show = false;
             }
           ];
-          scale = 0.50;
+          # 0.55 with the fixed 10pt portal font reproduces the old 0.50 bar
+          # rendered with GTK's 11pt fallback, so the bar keeps its previous size.
+          scale = 0.55;
         };
         general = {
           font-sans = "Monospace";
@@ -348,7 +384,7 @@ lib.mkIf (hostVars.hostname != "fydetabduo") {
             time-format = "24h";
           };
           window-title = {
-            button-bg-color = "fg-subtle";
+            button-bg-color = "bg-overlay";
             format = "{{ app }}: {{ title }}";
             icon-show = false;
             label-color = "fg-default";
@@ -369,8 +405,8 @@ lib.mkIf (hostVars.hostname != "fydetabduo") {
             surface = "#181616";
             yellow = "#c4b28a";
           };
-          rounding = "small";
-          scale = 0.70;
+          rounding = "none";
+          scale = 0.75;
         };
         wallpaper = {
           engine-enabled = false;
@@ -385,5 +421,11 @@ lib.mkIf (hostVars.hostname != "fydetabduo") {
         };
       };
     };
+
+    # Delay Wayle's start until the settings portal is actually serving GTK
+    # font settings. Done in ExecStartPre rather than ordering After= because
+    # After=xdg-desktop-portal.service here would recreate the existing
+    # graphical-session ordering cycle via the portal backends.
+    systemd.user.services.wayle.Service.ExecStartPre = [ "${waitForSettingsPortal}" ];
   };
 }
