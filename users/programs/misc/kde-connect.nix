@@ -16,6 +16,10 @@ let
   customDevicesString = builtins.concatStringsSep "," (builtins.attrValues otherDevices);
 in
 {
+  nixpkgs.overlays = [
+    (import ../../../overlays/kdeconnect-clipboard-file-uri.nix)
+  ];
+
   home-manager.users.${userVars.username} = { lib, ... }: {
     services.kdeconnect = {
       enable = true;
