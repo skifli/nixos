@@ -73,7 +73,6 @@ in
   "secrets/ami/hashedPasswordFile.age".publicKeys = amiOnLyra;
   "secrets/ami/github-credentials.age".publicKeys = amiOnLyra;
   "secrets/ami/github-pat.age".publicKeys = amiOnLyra;
-  "secrets/ami/gh-hosts.yml.age".publicKeys = amiOnLyra;
   "secrets/ami/anki-keyFile.age".publicKeys = amiOnLyra;
   "secrets/ami/anki-usernameFile.age".publicKeys = amiOnLyra;
   "secrets/ami/cachix.dhall.age".publicKeys = amiOnLyra;
@@ -85,7 +84,6 @@ in
   "secrets/fynix/hashedPasswordFile.age".publicKeys = fynixOnFydetabduo;
   "secrets/fynix/github-credentials.age".publicKeys = fynixOnFydetabduo;
   "secrets/fynix/github-pat.age".publicKeys = fynixOnFydetabduo;
-  "secrets/fynix/gh-hosts.yml.age".publicKeys = fynixOnFydetabduo;
   "secrets/fynix/anki-keyFile.age".publicKeys = fynixOnFydetabduo;
   "secrets/fynix/anki-usernameFile.age".publicKeys = fynixOnFydetabduo;
   "secrets/fynix/cachix.dhall.age".publicKeys = fynixOnFydetabduo;
@@ -97,10 +95,10 @@ in
   # Misc secrets
   "secrets/rescue/hashedPasswordFile.age".publicKeys = rescueRecipients;
 
-  # Read-only credentials for the Sernix and Oracle.
-  # Both desktop hosts use the same encrypted netrc for Nix daemon downloads.
-  "secrets/common/xilo-cache-netrc.age".publicKeys = amiOnLyra ++ fynixOnFydetabduo;
+  # Common user secrets
+  "secrets/common/xilo-cache-netrc.age".publicKeys = amiOnLyra ++ fynixOnFydetabduo; # Both desktop hosts use the same encrypted netrc for Nix daemon downloads.
   "secrets/common/vnc-oracle.age".publicKeys = amiOnLyra ++ fynixOnFydetabduo;
+  "secrets/common/agentrouter-api-key.age".publicKeys = amiOnLyra ++ fynixOnFydetabduo; # Shared AgentRouter key.
 
   # Lyra's SSH gateway key is readable only by Lyra and the admins.
   "secrets/open-terminal-host-ssh-lyra-key.age".publicKeys = [

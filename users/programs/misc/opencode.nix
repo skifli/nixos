@@ -20,13 +20,59 @@
 
       xdg.configFile."opencode/opencode.json".text = builtins.toJSON {
         "$schema" = "https://opencode.ai/config.json";
-        plugin = [
+        plugins = [
           "@tarquinen/opencode-dcp@latest"
           "opencode-handoff"
           "@mohak34/opencode-notifier@latest"
           "opencode-update-notifier"
           "@knikolov/opencode-plugin-simple-memory"
         ];
+        # Deny the built-in AgentRouter integration/provider; the custom
+        # `ar` provider above remains available with the agenix-managed key.
+        policies = [
+          {
+            action = "provider.use";
+            resource = "agentrouter";
+            effect = "deny";
+          }
+          {
+            action = "integration.connect";
+            resource = "agentrouter";
+            effect = "deny";
+          }
+        ];
+        providers.ar = {
+          name = "AgentRouter";
+          env = [ "AGENTROUTER_API_KEY" ];
+          package = "@ai-sdk/openai";
+          settings = {
+            baseURL = "https://agentrouter.org/v1";
+            apiKey = "{file:~/.local/share/secrets/agentrouter-api-key}";
+          };
+          models = {
+            "gpt-6.2-sol" = {
+              name = "gpt-6.2-sol";
+              capabilities = {
+                tools = true;
+                reasoning.supported = true;
+              };
+            };
+            "gpt-6.2-astra" = {
+              name = "gpt-6.2-astra";
+              capabilities = {
+                tools = true;
+                reasoning.supported = true;
+              };
+            };
+            "deepseek-v4.1-flash" = {
+              name = "deepseek-v4.1-flash";
+              capabilities = {
+                tools = true;
+                reasoning.supported = true;
+              };
+            };
+          };
+        };
       };
 
       xdg.configFile."opencode/cli.json".text = builtins.toJSON {

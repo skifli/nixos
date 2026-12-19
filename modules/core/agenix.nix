@@ -42,25 +42,40 @@ let
       // extra;
     };
 
+  # Helper for defining a per-user secret using a shared encrypted file.
+  # secretName can preserve an existing agenix ID for shared host-level secrets.
+  mkCommonUserSecret =
+    username: name:
+    extra@{
+      secretName ? "${username}-${name}",
+      ...
+    }:
+    let
+      file = secretsDir + "/common/${name}.age";
+    in
+    lib.mkIf (builtins.pathExists file) {
+      "${secretName}" = {
+        inherit file;
+        owner = username;
+        group = "users";
+        mode = "0400";
+      }
+      // lib.removeAttrs extra [ "secretName" ];
+    };
+
   mkHostSecrets =
     hostname:
     lib.mkMerge [
       (mkHostSecret hostname "wifi.env" { })
       (mkHostSecret hostname "proxy-prefixes.env" { })
       (mkHostSecret hostname "xray-proxy.env" { })
-      (lib.mkIf (hostname == "lyra" || hostname == "fydetabduo") {
-        xilo-cache-netrc = {
-          file = secretsDir + "/common/xilo-cache-netrc.age";
-          owner = "root";
-          group = "root";
-          mode = "0400";
-        };
-        vnc-oracle = {
-          file = secretsDir + "/common/vnc-oracle.age";
-          owner = builtins.head hostVars.enabledUsers;
-          group = "users";
-          mode = "0400";
-        };
+      (mkCommonUserSecret (builtins.head hostVars.enabledUsers) "xilo-cache-netrc" {
+        secretName = "xilo-cache-netrc";
+        owner = "root";
+        group = "root";
+      })
+      (mkCommonUserSecret (builtins.head hostVars.enabledUsers) "vnc-oracle" {
+        secretName = "vnc-oracle";
       })
     ];
 
@@ -74,11 +89,11 @@ let
         path = "/home/${username}/.git-credentials";
       })
       (mkUserSecret username "github-pat" { })
-      (mkUserSecret username "gh-hosts.yml" {
-        path = "/home/${username}/.config/gh/hosts.yml";
-      })
       (mkUserSecret username "anki-keyFile" { })
       (mkUserSecret username "anki-usernameFile" { })
+      (mkCommonUserSecret username "agentrouter-api-key" {
+        path = "/home/${username}/.local/share/secrets/agentrouter-api-key";
+      })
 
       # --- Remote Desktop / VNC Secrets ---
       (mkUserSecret username "oracle-vnc-key" { })
