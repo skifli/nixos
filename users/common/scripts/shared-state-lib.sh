@@ -29,7 +29,7 @@ state_backup_name() {
 # - Renames the temp file atomically over the target.
 state_commit() {
     local file="$1" tmp="$2"
-    local dir target slot local_tmp
+    local dir target slot
     dir=$(dirname "$file")
 
     [ -f "$tmp" ] || return 1
@@ -54,17 +54,24 @@ state_commit() {
 
     # mktemp defaults to /tmp. Cross-filesystem mv is copy-and-delete and can
     # expose a truncated file on NFS, so stage beside the destination first.
+    # Use a subshell with an EXIT trap so an interruption removes the hidden
+    # staging file instead of leaving an unreadable .state.* file in the repo.
     if [ "$(dirname "$tmp")" != "$dir" ]; then
-        local_tmp=$(mktemp "$dir/.state.XXXXXX") || return 1
-        if ! cat "$tmp" > "$local_tmp"; then
-            rm -f "$local_tmp" "$tmp" 2>/dev/null || true
+        if ! (
+            set -e
+            staged=$(mktemp "$dir/.state.XXXXXX") || exit 1
+            trap 'rm -f "$staged" "$tmp" 2>/dev/null || true' EXIT
+            trap 'exit 129' HUP
+            trap 'exit 130' INT
+            trap 'exit 143' TERM
+            cat "$tmp" > "$staged"
+            rm -f "$tmp" 2>/dev/null || true
+            mv -f "$staged" "$target"
+        ); then
+            rm -f "$tmp" 2>/dev/null || true
             return 1
         fi
-        rm -f "$tmp" 2>/dev/null || true
-        tmp="$local_tmp"
-    fi
-
-    if ! mv -f "$tmp" "$target" 2>/dev/null; then
+    elif ! mv -f "$tmp" "$target" 2>/dev/null; then
         rm -f "$tmp" 2>/dev/null || true
         return 1
     fi
