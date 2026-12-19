@@ -7,7 +7,7 @@
   ...
 }@attrs:
 let
-  fileOperationTitleRegex = "(Deleting|Copying|Moving|Progress Dialogue|Compressing)";
+  fileOperationTitleRegex = "(Deleting|Copying|Moving|Creating directory|Examining|Renaming|Transferring|Compressing|Progress Dialog)";
   niriAttrs = attrs // {
     inherit fileOperationTitleRegex;
   };
