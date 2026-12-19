@@ -71,7 +71,9 @@
   # HOWEVER, a bunch of scripts, etc., intentionally assume at least two ordered outputs.
   outputs = {
     "DP-1" = {
-      mode = "1440x900@59.89";
+      # Omit refresh rate so niri picks the highest available for this
+      # resolution.
+      mode = "1440x900";
       scale = 1.0;
       position = {
         x = 1920;
@@ -79,7 +81,9 @@
       };
     };
     "HDMI-A-2" = {
-      mode = "1920x1080@74.99";
+      # Omit refresh rate so niri picks the highest available for this
+      # resolution.
+      mode = "1920x1080";
       scale = 1.0;
       position = {
         x = 0;
