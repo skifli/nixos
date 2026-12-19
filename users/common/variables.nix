@@ -72,11 +72,48 @@ let
     ${protectedCloseGuard}
   '';
 
+  # Apply per-output wallpaper crops when present, falling back to the shared
+  # wallpaper links. Retries while awww-daemon starts and discovers outputs.
+  awwwApply = pkgs.writeShellScript "awww-apply-wallpapers" ''
+    set -u
+    namespace="$1"
+
+    query=(${pkgs.awww}/bin/awww query -j)
+    if [[ "$namespace" == overview ]]; then
+      query+=("--namespace" "overview")
+    fi
+
+    for _ in {1..50}; do
+      count=0
+      ok=1
+      while IFS= read -r out; do
+        [[ -n "$out" ]] || continue
+        count=$((count + 1))
+        if [[ "$namespace" == overview ]]; then
+          img="$HOME/.local/share/wallpaper-blurred-$out"
+          [[ -f "$img" ]] || img="$HOME/.local/share/wallpaper-blurred"
+          ${pkgs.awww}/bin/awww img --namespace overview -o "$out" "$img" 2>/dev/null || ok=0
+        else
+          img="$HOME/.local/share/wallpaper-$out"
+          [[ -f "$img" ]] || img="$HOME/.local/share/wallpaper"
+          ${pkgs.awww}/bin/awww img -o "$out" "$img" 2>/dev/null || ok=0
+        fi
+      done < <("''${query[@]}" 2>/dev/null | ${pkgs.jq}/bin/jq -r '.[][].name' 2>/dev/null)
+      if (( count > 0 && ok == 1 )); then
+        exit 0
+      fi
+      sleep 0.1
+    done
+    exit 0
+  '';
 in
 {
   inherit programs protectedCloseApps;
 
-  wallpaper = "Berries.JPG";
+  # Generate a common wallpaper's blurred counterpart with this
+  # command from the repo root:
+  #   magick users/common/assets/wallpapers/{x} -blur 0x20 users/common/assets/wallpapers/{x}-blurred
+  wallpaper = "ENCORE.jpg";
 
   # NFS-backed shared state: todo.json, task-scheduler, etc.
   # Both hosts see the same list since it's shared across users too.
@@ -379,7 +416,7 @@ in
       Service = {
         Type = "simple";
         ExecStart = "${pkgs.awww}/bin/awww-daemon";
-        ExecStartPost = "${pkgs.bash}/bin/bash -c 'for i in {1..50}; do ${pkgs.awww}/bin/awww img %h/.local/share/wallpaper 2>/dev/null && exit 0 || sleep 0.1; done'";
+        ExecStartPost = "${awwwApply} main";
         Restart = "on-failure";
         RestartSec = "2s";
       };
@@ -395,7 +432,7 @@ in
       Service = {
         Type = "simple";
         ExecStart = "${pkgs.awww}/bin/awww-daemon --namespace overview";
-        ExecStartPost = "${pkgs.bash}/bin/bash -c 'for i in {1..50}; do ${pkgs.awww}/bin/awww img --namespace overview %h/.local/share/wallpaper-blurred 2>/dev/null && exit 0 || sleep 0.1; done'";
+        ExecStartPost = "${awwwApply} overview";
         Restart = "on-failure";
         RestartSec = "2s";
       };

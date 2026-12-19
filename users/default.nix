@@ -151,8 +151,22 @@ in
                 ./${userVars.username}/assets/misc
               ];
             };
-            wallpaperAsset = ./${username}/assets/wallpapers/${userVars.wallpaper};
-            wallpaperBlurredAsset = ./${username}/assets/wallpapers/${userVars.wallpaper}-blurred;
+            # Wallpapers resolve from the user's assets first, then common.
+            wallpaperAssetFor =
+              name:
+              let
+                userAsset = ./${username}/assets/wallpapers/${name};
+                commonAsset = ./common/assets/wallpapers/${name};
+              in
+              if builtins.pathExists userAsset then
+                userAsset
+              else if builtins.pathExists commonAsset then
+                commonAsset
+              else
+                null;
+
+            wallpaperAsset = wallpaperAssetFor userVars.wallpaper;
+            wallpaperBlurredAsset = wallpaperAssetFor "${userVars.wallpaper}-blurred";
           in
           {
             ".local/bin" = {
@@ -164,12 +178,12 @@ in
               source = mergedAssets;
             };
           }
-          // pkgs.lib.optionalAttrs (builtins.pathExists wallpaperAsset) {
+          // pkgs.lib.optionalAttrs (wallpaperAsset != null) {
             ".local/share/wallpaper" = {
               source = wallpaperAsset;
             };
           }
-          // pkgs.lib.optionalAttrs (builtins.pathExists wallpaperBlurredAsset) {
+          // pkgs.lib.optionalAttrs (wallpaperBlurredAsset != null) {
             ".local/share/wallpaper-blurred" = {
               source = wallpaperBlurredAsset;
             };
