@@ -140,11 +140,27 @@ in
         mountPoint = "/mnt/pistor";
         server = "pistor";
         remotePath = "/home/castor";
+        # Pistor's Wi-Fi upload path did best with 256 KiB RPCs and
+        # nconnect=4; attribute/time caching cuts metadata round trips.
+        options = [
+          "rsize=262144"
+          "wsize=262144"
+          "nconnect=4"
+          "actimeo=30"
+          "noatime"
+        ];
       }
       {
         mountPoint = "/mnt/pistor-archive";
         server = "pistor";
         remotePath = "/archive";
+        options = [
+          "rsize=262144"
+          "wsize=262144"
+          "nconnect=4"
+          "actimeo=30"
+          "noatime"
+        ];
       }
     ];
   };
