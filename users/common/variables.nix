@@ -240,6 +240,21 @@ in
     # Restrict CI status scans to these organisations (comma-separated).
     # Unset would scan all orgs the account belongs to.
     CI_STATUS_ORGS = "exeme-project,warp-racing,NixOnFyde,STOGS-CSS,encore-sr";
+
+    # Successful CI notifications are muted for these automation workflows
+    # (comma-separated, read by ci-status-wayle.sh). Failures still notify.
+    CI_STATUS_MUTE_SUCCESS_WORKFLOWS = lib.concatStringsSep "," [
+      "Dependabot Updates"
+      "Mark stale issues and pull requests"
+      "Dependency Graph"
+      "Dependency Review"
+      "Copilot cloud agent"
+      "pages-build-deployment"
+      "Deploy static content to Pages"
+      "Nix sources: check GitHub releases"
+      "Scorecard supply-chain security"
+      "CodeQL"
+    ];
   };
 
   systemdServices = {

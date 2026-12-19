@@ -25,6 +25,12 @@ REPO_CACHE_TTL="${CI_STATUS_REPO_CACHE_TTL:-3600}"
 # full scan comfortably below the limit while still feeling live.
 RUN_CACHE_TTL="${CI_STATUS_RUN_CACHE_TTL:-300}"
 NOTIFY_BATCH_GRACE="${CI_STATUS_BATCH_GRACE:-180}"
+# Comma-separated workflow names whose success notifications are muted.
+# Failures always notify; unset means every success notifies.
+MUTE_SUCCESS_WORKFLOWS="${CI_STATUS_MUTE_SUCCESS_WORKFLOWS:-}"
+MUTE_SUCCESS_WORKFLOWS_JSON=$(jq -cn --arg list "$MUTE_SUCCESS_WORKFLOWS" '
+    $list | split(",") | map(gsub("^[[:space:]]+|[[:space:]]+$"; "")) | map(select(length > 0))
+')
 # CI_STATUS_ORGS (unset) scans every organisation the account belongs to.
 # Set it to a comma-separated list of organisations to restrict the scan.
 REPO_PARALLELISM="${CI_STATUS_PARALLEL:-10}"
@@ -389,11 +395,28 @@ notify_run_transitions() {
             )
         ' <<<"$tracked")
     else
+        # Successes for muted workflows are never announced; mark them as
+        # handled now so they do not linger in the notification queue.
+        tracked=$(jq -c --argjson mute "$MUTE_SUCCESS_WORKFLOWS_JSON" '
+            with_entries(
+              if (.key | startswith("_")) then .
+              else .value |= (
+                if ((.state // "") == "finished:success")
+                   and (((.workflow // "") as $w | ($mute | index($w))) != null)
+                then .notified = true
+                else .
+                end
+              )
+              end
+            )
+        ' <<<"$tracked")
+
         # One grouped notification per commit when workflows start.
         while IFS= read -r payload; do
             notify_ci "$(jq -r '.repo' <<<"$payload")" "$(jq -r '.summary' <<<"$payload")" "$(jq -r '.body' <<<"$payload")"
-        done < <(jq -c '
-            group_by([.repo, (if .sha == "" then "run:" + .id else .sha end)])
+        done < <(jq -c --argjson mute "$MUTE_SUCCESS_WORKFLOWS_JSON" '
+            map(select(.workflow as $w | ($mute | index($w)) == null))
+            | group_by([.repo, (if .sha == "" then "run:" + .id else .sha end)])
             | .[]
             | . as $group
             | ($group | group_by(.workflow) | map(.[0])) as $workflows
