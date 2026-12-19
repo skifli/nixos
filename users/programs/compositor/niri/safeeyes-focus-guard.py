@@ -134,6 +134,64 @@ def refresh() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     return niri_json("windows"), niri_json("workspaces")
 
 
+def column_key(window: dict[str, Any]) -> tuple[Any, int] | None:
+    """Return the window's (workspace_id, column_index), if it is tiled."""
+    if window.get("is_floating"):
+        return None
+    workspace_id = window.get("workspace_id")
+    if workspace_id is None:
+        return None
+    layout = window.get("layout")
+    if not isinstance(layout, dict):
+        return None
+    pos = layout.get("pos_in_scrolling_layout")
+    if not isinstance(pos, (list, tuple)) or not pos:
+        return None
+    return workspace_id, int(pos[0])
+
+
+def column_intruder(
+    windows: list[dict[str, Any]], break_ids: set[int]
+) -> tuple[int, int] | None:
+    """Return a break and another window sharing its tiled column, if any."""
+    for window in windows:
+        if window.get("id") not in break_ids:
+            continue
+        key = column_key(window)
+        if key is None:
+            continue
+        for other in windows:
+            if other.get("id") == window.get("id"):
+                continue
+            if column_key(other) == key:
+                return window["id"], other["id"]
+    return None
+
+
+def isolate_break_columns(break_ids: set[int]) -> list[dict[str, Any]]:
+    """Keep every break window alone in its own tiled column.
+
+    Niri stacks tiled windows vertically inside a column, splitting the column
+    height between them and reserving each window's minimum height. A window
+    stacked with a SafeEyes break therefore becomes visible below it and
+    shares the break column's width. Expel every such window into its own
+    column until each break is alone.
+    """
+    windows, _ = refresh()
+    while True:
+        pair = column_intruder(windows, break_ids)
+        if pair is None:
+            return windows
+        _, intruder_id = pair
+        ipc_action("ConsumeOrExpelWindowRight", {"id": intruder_id})
+        refreshed, _ = refresh()
+        if column_intruder(refreshed, break_ids) == pair:
+            # The compositor ignored the action (e.g. a race with the column
+            # layout); stop rather than spinning on unchanged state.
+            return refreshed
+        windows = refreshed
+
+
 def keep_breaks_on_output(output: str, focus_it: bool = False) -> None:
     windows, workspaces = refresh()
     active = next(
@@ -147,8 +205,12 @@ def keep_breaks_on_output(output: str, focus_it: bool = False) -> None:
     if active is None:
         return
 
-    overlays = [window for window in windows if assigned_output(window) == output]
-    for overlay in overlays:
+    overlay_ids = {
+        window["id"] for window in windows if assigned_output(window) == output
+    }
+    for overlay in (
+        window for window in windows if window.get("id") in overlay_ids
+    ):
         if overlay.get("workspace_id") != active.get("id"):
             ipc_action(
                 "MoveWindowToWorkspace",
@@ -162,25 +224,37 @@ def keep_breaks_on_output(output: str, focus_it: bool = False) -> None:
         if overlay.get("is_floating"):
             ipc_action("MoveWindowToTiling", {"id": overlay["id"]})
 
-    if focus_it and overlays:
-        ipc_action("FocusWindow", {"id": overlays[0]["id"]})
-        # Niri has no per-window "not resizable" setting. Restore the break
-        # column to full output width whenever it changes, preventing a narrow
-        # tiled window from being used to shorten the break.
-        subprocess.run(
-            [NIRI, "msg", "action", "set-column-width", "100%"],
-            check=True,
-            capture_output=True,
-            text=True,
+    # Reload after moving/tiling so column membership is current, then expel
+    # any other window stacked with a break. Otherwise the other window's
+    # minimum height shrinks the break and makes that window visible beside it
+    # in the same full-width column.
+    windows = isolate_break_columns(overlay_ids)
+    overlays = [window for window in windows if window.get("id") in overlay_ids]
+    for overlay in overlays:
+        if overlay.get("is_floating"):
+            continue
+        key = column_key(overlay)
+        alone = key is None or not any(
+            other.get("id") != overlay.get("id") and column_key(other) == key
+            for other in windows
         )
+        # Niri has no per-window "not resizable" setting. Restore the break
+        # column to full output width only once the break is alone in it, so a
+        # stacked window is never forced full width too.
+        if alone:
+            ipc_action(
+                "SetWindowWidth",
+                {"id": overlay["id"], "change": {"SetProportion": 100.0}},
+            )
         # SafeEyes break windows must also stay full-height; otherwise the
         # user can shrink the break vertically while its column stays wide.
-        subprocess.run(
-            [NIRI, "msg", "action", "set-window-height", "100%"],
-            check=True,
-            capture_output=True,
-            text=True,
+        ipc_action(
+            "SetWindowHeight",
+            {"id": overlay["id"], "change": {"SetProportion": 100.0}},
         )
+
+    if focus_it and overlays:
+        ipc_action("FocusWindow", {"id": overlays[0]["id"]})
 
 
 def reconcile_active(focus_output: str | None = None) -> None:
@@ -218,33 +292,13 @@ def handle_event(event: dict[str, Any]) -> None:
         reconcile_active()
         return
 
-    # Niri reports tile resizing separately from WindowOpenedOrChanged. Restore
-    # full width as soon as a SafeEyes break's layout changes.
-    layouts_changed = event.get("WindowLayoutsChanged")
-    if layouts_changed is not None:
-        changed_ids = {
-            change[0]
-            for change in layouts_changed.get("changes", [])
-            if isinstance(change, list) and change
-        }
-        if changed_ids & break_window_ids:
-            # Resizing or dragging a break can change the focused output. Put
-            # the break back on its assigned output and focus it immediately,
-            # even when another window is already on that workspace.
-            windows, _ = refresh()
-            changed_break = next(
-                (
-                    window
-                    for window in windows
-                    if window.get("id") in changed_ids and is_break(window)
-                ),
-                None,
-            )
-            output = assigned_output(changed_break) if changed_break else None
-            if output is not None:
-                keep_breaks_on_output(output, focus_it=True)
-            else:
-                reconcile_active()
+    # Niri reports tile resizing/restacking separately from
+    # WindowOpenedOrChanged. While a break is active, any layout change can
+    # affect its column (including another window being consumed into it), so
+    # reconcile instead of only checking whether the break id changed.
+    if event.get("WindowLayoutsChanged") is not None:
+        if break_window_ids:
+            reconcile_active()
         return
 
     opened = event.get("WindowOpenedOrChanged", {}).get("window")
@@ -269,6 +323,10 @@ def handle_event(event: dict[str, Any]) -> None:
                 )
         else:
             break_window_ids.discard(opened.get("id"))
+            # A new or changed window can take focus (e.g. open-focused
+            # rules) without a separate focus event reaching the guard.
+            if break_window_ids and opened.get("is_focused"):
+                reconcile_active()
         return
 
     closed = event.get("WindowClosed")
