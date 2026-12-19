@@ -273,6 +273,8 @@
   "zen.theme.acrylic-urlbar" = true;
   "zen.theme.acrylic-sidebar" = true;
   "widget.transparent-windows" = true;
+  # Keep tiled browser corners square instead of following GTK CSD rounding.
+  "widget.gtk.rounded-bottom-corners.enabled" = false;
   "zen.theme.gradient.show-custom-colors" = true;
 
   # "zen.theme.accent-color" = "#FFFFFF"; # Doesn't work?
@@ -285,9 +287,33 @@
   "zen.theme.hide-tab-throbber" = true;
   "zen.theme.styled-status-panel" = false;
   "zen.theme.use-system-colors" = false;
+  # Sine replaces Zen Mods; avoid also loading any stale native themes.css.
+  "zen.themes.disable-all" = true;
+
+  # New Sine version adds these by default; keep the old Tidy Popup behaviour.
+  "mod.forkedtidypopup.usetidyextension" = false;
+  "mod.forkedtidypopup.usecenterbookmarkbar" = false;
+
+  # Reopen Closed Tabs Menu: compact searchable list; keep Sync out of the popup.
+  "extensions.reopen-closed-tabs.shortcut-key" = "Alt+Shift+T";
+  "extensions.reopen-closed-tabs.show-sync-tabs" = false;
+
+  # Context Menu Icons: enable icons with Default (FluentUI) on Zen.
+  "svg.context-properties.content.enabled" = true;
+  "cmi-Switch-Icon-Package" = 1;
+  "cmi-Switch-Gecko-Branch" = 1;
+
+  # Tidy Downloads: rename completed downloads using Google Gemini.
+  "extensions.downloads.enable_ai_renaming" = true;
+  "extensions.downloads.ai_provider" = "google";
+  "extensions.downloads.google_model" = "gemini-3.5-flash-lite";
 
   "zen.urlbar.behavior" = "float";
   "zen.urlbar.replace-newtab" = true;
+  # Zen 1.27b site search: keep Tab as the trigger; Space stays ordinary text.
+  "zen.urlbar.site-search.space-key" = false;
+  # Zen 1.27b integrations stay available; each service is opted in individually.
+  "zen.integrations.enabled" = true;
 
   "zen.view.drag-window-from-content" = false; # Disable added feature from v1.21.11b - without this Zen will move the window when dragging empty space at the top (which on a tiling compositor like mine is not behaviour I want) - I do not like this feature at all but that's my personal preference! maubg the goat <3.
   "zen.view.compact.animate-sidebar" = false; # Just quicker - me likey
@@ -305,16 +331,19 @@
   "zen.widget.linux.transparency" = true; # ENABLE transparent sidebar
   "zen.workspaces.continue-where-left-off" = true;
   "zen.workspaces.switch-animation-duration" = 0; # THANK YOU https://discord.com/channels/1234768000293535785/1234768002675638364/1552598227314942013
+  # Expand a URL-bar-only Little Zen search into a separate page window, so
+  # the search popup stays centred while the page window opens bottom-right.
+  "zen.little-window.urlbar-opens-new-window" = true;
 
-  # I actually prefer this a lot for a few reasons, 1 being my browser is on my right monitor and so I can just yeet my cursor to the edge of the screen and it'll bring up the tabs sidebar, but if it's on the left there's a risk I do that and the cursor just moves onto my monitor on the left. And also it doesn't cover up a lot of navigation things on pages which tend to be on the left, at least in my experience.
-  "zen.tabs.vertical.right-side" = true;
+  # Browser lives on the left monitor, so the sidebar is on the left to match
+  # the outer screen edge for easy edge-reveal. The scrollbar stays on the left
+  # too, keeping all vertical controls together and leaving the right side clean.
+  "zen.tabs.vertical.right-side" = false;
   "theme.floating_history.position" = "left";
-  "layout.scrollbar.side" = 3;
-
-  "uc.tabs.dim_unloaded" = true; # For Better Tab Indicators extension
+  "layout.scrollbar.side" = 3; # 3 = left
 
   # Misc
-  "devtools.toolbox.host" = "left"; # DevTools on left side of browser
+  "devtools.toolbox.host" = "right"; # Opposite the sidebar so they don't stack on the left
   "widget.use-xdg-desktop-portal.file-picker" = 1; # Force the use of the XDG desktop portal file picker
 
   /**

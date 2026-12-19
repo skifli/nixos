@@ -41,6 +41,10 @@
       modifiers.control = true;
     }
     {
+      id = "zen-rename-tab";
+      keycode = "VK_F2";
+    }
+    {
       id = "key_selectTab1";
       key = "1";
       modifiers = {

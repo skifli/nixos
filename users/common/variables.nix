@@ -130,6 +130,12 @@ in
         };
         spawn = [ "phone-control" ];
       };
+      "Mod+Alt+Shift+T" = {
+        _props = {
+          hotkey-overlay-title = "Open Little Zen";
+        };
+        spawn = [ "zen-little-window" ];
+      };
     };
 
     window-rules = [
@@ -196,6 +202,50 @@ in
         default-window-height = {
           proportion = 0.65;
         };
+      }
+      {
+        # Zen Settings: floating and centred, a little smaller than a
+        # maximised browser window. Match only the standalone Settings window
+        # (title "Settings"); the main browser tab "Settings — Zen Browser"
+        # must stay tiled, otherwise Niri clips and rounds the full window.
+        match._props = {
+          app-id._raw = ''r#"(?i)zen-beta"#'';
+          title._raw = ''r#"(?i)^(zen-beta:\s*)?Settings$"#'';
+        };
+        open-floating = true;
+        open-focused = true;
+        open-maximized = false;
+        clip-to-geometry = true;
+        geometry-corner-radius = 10;
+        default-column-width = {
+          proportion = 0.55;
+        };
+        default-window-height = {
+          proportion = 0.75;
+        };
+      }
+      {
+        # Little Zen matches this rule at initial map (both the URL-bar-only
+        # popup and the page-mode window start with a title ending in
+        # "Little Zen"). Open page-mode bottom-right; the little-zen hook moves
+        # both onto the caller's workspace, centres the URL-bar-only popup and
+        # keeps the page-mode window bottom-right on that workspace.
+        match._props = {
+          app-id._raw = ''r#"(?i)zen-beta"#'';
+          title._raw = ''r#"(?i)Little Zen$"#'';
+        };
+        open-floating = true;
+        open-focused = true;
+        open-maximized = false;
+        # prefer-no-csd makes Niri tell windows they are tiled. GTK then waits
+        # for a compositor configure before applying a content-driven resize,
+        # which Niri does not send when Little Zen's min/max size hints change
+        # (Zen issue #16878). Keep this floating popup out of the tiled state.
+        tiled-state = false;
+        clip-to-geometry = true;
+        geometry-corner-radius = 10;
+        default-column-width = { };
+        default-window-height = { };
       }
     ];
   };
@@ -565,5 +615,68 @@ in
 
     "is-workspace-focused" =
       "niri msg focused-output | grep -q \"$1\" && niri msg workspaces | grep -A 10 \"$1\" | grep \"^\\s*\\*\" | grep -q \" $2 \"";
+    "zen-little-window" = ''
+      CALLER_CONTEXT="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/niri-little-zen-caller.json"
+
+      find_zen_window() {
+        niri msg --json windows 2>/dev/null | ${pkgs.jq}/bin/jq -r '
+          [.[]
+           | select(((.app_id // "") | ascii_downcase) == "zen-beta")
+           | select(((.title // "") | test("little zen$"; "i")) | not)
+           | select(((.title // "") | test("^(zen-beta: )?settings$"; "i")) | not)
+           | select(.is_focused == true)]
+          + [.[]
+             | select(((.app_id // "") | ascii_downcase) == "zen-beta")
+             | select(((.title // "") | test("little zen$"; "i")) | not)
+             | select(((.title // "") | test("^(zen-beta: )?settings$"; "i")) | not)]
+          | .[0].id // empty
+        '
+      }
+
+      capture_caller_context() {
+        local windows workspaces
+        windows=$(niri msg --json windows 2>/dev/null) || windows="[]"
+        workspaces=$(niri msg --json workspaces 2>/dev/null) || workspaces="[]"
+        ${pkgs.jq}/bin/jq -cn --argjson windows "$windows" --argjson workspaces "$workspaces" '
+          ([$windows[] | select(.is_focused == true)][0]) as $focused
+          | ([$workspaces[] | select(.id == ($focused.workspace_id // null))][0]
+             // [$workspaces[] | select(.is_focused == true)][0]
+             // [$workspaces[] | select(.is_active == true)][0]) as $ws
+          | {
+              window_id: ($focused.id // null),
+              workspace_id: ($ws.id // null),
+              workspace_idx: ($ws.idx // null),
+              workspace_name: ($ws.name // null),
+              output: ($ws.output // null)
+            }
+        ' 2>/dev/null
+      }
+
+      caller_json=$(capture_caller_context)
+
+      window_id=$(find_zen_window)
+      if [ -z "$window_id" ]; then
+        niri msg action spawn -- zen-beta
+        for _ in $(${pkgs.coreutils}/bin/seq 1 100); do
+          ${pkgs.coreutils}/bin/sleep 0.1
+          window_id=$(find_zen_window)
+          [ -n "$window_id" ] && break
+        done
+      fi
+
+      if [ -n "$window_id" ]; then
+        if [ -n "$caller_json" ]; then
+          tmp_context="$CALLER_CONTEXT.tmp.$$"
+          printf '%s\n' "$caller_json" > "$tmp_context" &&
+            ${pkgs.coreutils}/bin/mv -f "$tmp_context" "$CALLER_CONTEXT"
+        fi
+        niri msg action focus-window --id "$window_id"
+        ${pkgs.coreutils}/bin/sleep 0.2
+        if ! ${pkgs.wtype}/bin/wtype -M alt -k l -m alt; then
+          ${pkgs.coreutils}/bin/rm -f "$CALLER_CONTEXT" 2>/dev/null || true
+          exit 1
+        fi
+      fi
+    '';
   };
 }

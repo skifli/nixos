@@ -15,6 +15,7 @@
 
 - Zen Browser -> ActivityWatch: extension auto-detects hostname from the server's `/api/0/info` (i.e., shows the SERVER's host, like pifi) and browserName defaults to "firefox". Open the extension settings and set hostname/browser to the right ones matey.
 - Zen Browser -> Mozilla Sync: sign in to the same Mozilla account in Zen on each host. In Settings -> Sync, enable **History**, **Open tabs**, and **Other Workspaces**; turn the other Sync categories off. The Nix config enables Firefox Accounts, however it cannot sign in to your account for you. Then choose **Sync your sidebar across devices** and enable **Include unpinned tabs**.
+- Zen Browser -> Tidy Downloads: paste your Google AI Studio API key into **Settings -> Sine Mods -> Tidy Downloads -> Google AI API key** (stored in Zen's prefs as `extensions.downloads.google_api_key`; get it from https://aistudio.google.com). The provider and Gemini model are already set in Nix.
 - Link up `/etc/nixos` to the user's `nixos` directory.
 
 ## niri (per-display)

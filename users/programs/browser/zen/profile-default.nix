@@ -15,7 +15,6 @@ let
   presets = import ./profile-default/presets.nix;
   spaces = import ./profile-default/hidden/spaces.nix;
   spaceRouting = import ./profile-default/hidden/space-routing.nix;
-  mods = import ./profile-default/mods.nix;
 
   keyboardShortcutsSpec = import ./profile-default/keyboard-shortcuts.nix;
   extraConfig = import ./profile-default/extra-config.nix { inherit inputs; };
@@ -46,16 +45,15 @@ in
     spaces
     spaceRouting
     liveFolders
-    mods
     ;
 
   inherit (keyboardShortcutsSpec) keyboardShortcuts;
 
   sine = {
-    # Disabled due to buggy and not (yet) documented:
-    # https://github.com/0xc000022070/zen-browser-flake/issues/237
-    enable = false;
+    enable = true;
+    mods = import ./profile-default/mods.nix;
   };
 
   inherit extraConfig;
+  userChrome = import ./profile-default/userChrome.nix;
 }

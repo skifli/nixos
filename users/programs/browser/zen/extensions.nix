@@ -49,6 +49,10 @@ let
     "{d7742d87-e61d-4b78-b8a1-b469842139fa}" = {
       amoSlug = "vimium-ff";
     };
+    # Free Game Claimer (spin311/epic-free-games-claim); AMO slug has the typo.
+    "{116f2aed-395e-42cd-8bf1-1b221519911d}" = {
+      amoSlug = "free-game-claime-steam-epic";
+    };
   };
 
   extensionSettingsFromAmo = builtins.mapAttrs (_: mkForceInstalled) amoExtensions;
@@ -147,6 +151,11 @@ in
 
     # query-amoid (mkaply) - no settings outside its popup
     "queryamoid@kaply.com" = {
+    };
+
+    # free-game-claimer (spin311/epic-free-games-claim) - settings live in its
+    # own browser.storage.local, not managed storage
+    "{116f2aed-395e-42cd-8bf1-1b221519911d}" = {
     };
 
     "${tinySubSeed.id}" = {
