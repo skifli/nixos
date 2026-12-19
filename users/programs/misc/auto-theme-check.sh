@@ -11,6 +11,7 @@ export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}"
 SUNWAIT_BIN="${SUNWAIT_BIN:-sunwait}"
 SWITCHER_BIN="${SWITCHER_BIN:-$HOME/.local/bin/theme-switcher.sh}"
 ICON_PATH="${ICON_PATH:-$HOME/.local/share/misc/nix-snowflake-rainbow.svg}"
+OVERRIDE_MARKER="$XDG_RUNTIME_DIR/nixos-theme-manual-override"
 
 while true; do
   set +e
@@ -36,15 +37,19 @@ else
 fi
 
   if [ "$WANTED" != "$CURRENT_TAG" ]; then
-    echo "Theme mismatch detected. Switching to $WANTED mode."
-    # The session bus/notification daemon may not be up yet on the first pass
-    # after login. Don't let a failed notification kill the service (and delay
-    # the actual theme switch until systemd restarts it).
-    notify-send -e -a "nixOS" -i "$ICON_PATH" -u low -t 5000 "Auto-theme switcher" "Switching to $WANTED mode..." || true
-    if ! "$SWITCHER_BIN" "$WANTED"; then
-      echo "WARNING: theme switcher failed; retrying in 3 seconds" >&2
-      sleep 3
-      continue
+    if [ -e "$OVERRIDE_MARKER" ]; then
+      echo "Manual theme override active; keeping $CURRENT_TAG mode until the next solar transition."
+    else
+      echo "Theme mismatch detected. Switching to $WANTED mode."
+      # The session bus/notification daemon may not be up yet on the first pass
+      # after login. Don't let a failed notification kill the service (and delay
+      # the actual theme switch until systemd restarts it).
+      notify-send -e -a "nixOS" -i "$ICON_PATH" -u low -t 5000 "Auto-theme switcher" "Switching to $WANTED mode..." || true
+      if ! THEME_SWITCH_AUTO=1 "$SWITCHER_BIN" "$WANTED"; then
+        echo "WARNING: theme switcher failed; retrying in 3 seconds" >&2
+        sleep 3
+        continue
+      fi
     fi
   fi
 
@@ -61,6 +66,10 @@ fi
     echo "Sunwait wait returned error code: $WAIT_STATUS. Retrying in 60s..."
     sleep 60
   else
+    if [ -e "$OVERRIDE_MARKER" ]; then
+      rm -f "$OVERRIDE_MARKER" 2>/dev/null || true
+      echo "Cleared manual theme override at the solar transition."
+    fi
     # Pause 5 seconds to prevent I think what is a race-condition where wait unblocked, the script looped back, poll was run, but it was too soon and poll just about hit the current state and didn't update to the next one, causing the script to break.
     sleep 5
   fi

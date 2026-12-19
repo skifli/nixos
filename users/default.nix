@@ -221,6 +221,12 @@ in
           default = pkgs.lib.mkForce [
             "kde"
           ];
+
+          # Fallback config if xdg-desktop-portal starts before UWSM exports
+          # XDG_CURRENT_DESKTOP. KDE only answers org.freedesktop.appearance,
+          # which makes GTK4 keep a portal connection without font-name and
+          # fall back to Adwaita Sans 11 instead of our configured 10pt font.
+          "org.freedesktop.impl.portal.Settings" = [ "gtk" ];
         };
 
         # https://cashmere.rs/blog/20250612002456-how-to-fix-screensharing-for-niri-wm-under-nixos/

@@ -35,9 +35,27 @@ case "$TARGET" in
         ;;
 esac
 
+# Marker written by a manual theme switch. auto-theme-check leaves the manual
+# choice alone while it exists and removes it at the next solar transition.
+RUN_UID=$(id -u)
+OVERRIDE_MARKER="${XDG_RUNTIME_DIR:-/run/user/$RUN_UID}/nixos-theme-manual-override"
+AUTO_SWITCH="${THEME_SWITCH_AUTO:-0}"
+
 if [ -x "$SWITCH_BIN" ]; then
+    if [ "$AUTO_SWITCH" != "1" ]; then
+        # Record the override before switching so auto-theme-check cannot race
+        # in and switch it back while the switch is in progress.
+        printf '%s\n' "$TARGET" > "$OVERRIDE_MARKER" 2>/dev/null || true
+    fi
+
     # Note: Changed from 'switch' to 'test' to not add to history to save a buncha clutter
-    sudo "$SWITCH_BIN" test
+    if ! sudo "$SWITCH_BIN" test; then
+        if [ "$AUTO_SWITCH" != "1" ]; then
+            rm -f "$OVERRIDE_MARKER" 2>/dev/null || true
+        fi
+        notify-send -e -a "nixOS" -i "/home/${USER}/.local/share/misc/nix-snowflake-rainbow.svg" -u normal -t 5000 "Theme Switcher" "Failed to switch to $TARGET mode"
+        exit 1
+    fi
 
     # Tell existing KDE/Qt applications that kdeglobals' palette changed.
     # KDE apps listen for this standard session-bus notification and can
@@ -57,6 +75,20 @@ if [ -x "$SWITCH_BIN" ]; then
     # the newly selected theme.
     /run/current-system/sw/bin/systemctl --user try-restart xdg-desktop-portal.service 2>/dev/null || true
     /run/current-system/sw/bin/systemctl --user try-restart plasma-xdg-desktop-portal-kde.service 2>/dev/null || true
+
+    # Wait until the restarted host portal answers Settings.Read. Nudging before
+    # it is ready is silently dropped and leaves already-open apps on the old
+    # theme until they are relaunched.
+    if [ -x /run/current-system/sw/bin/gdbus ]; then
+        for _ in {1..30}; do
+            /run/current-system/sw/bin/gdbus call --session \
+                --dest org.freedesktop.portal.Desktop \
+                --object-path /org/freedesktop/portal/desktop \
+                --method org.freedesktop.portal.Settings.Read \
+                org.freedesktop.appearance color-scheme >/dev/null 2>&1 && break
+            sleep 0.1
+        done
+    fi
 
     # Restarting the host portal drops the SettingChanged signal for apps that
     # were already running, so they keep the appearance they read at launch.
