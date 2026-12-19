@@ -38,6 +38,8 @@ jobs:
           url: https://nixos-cache.warp-racing.com
           token: ${{ secrets.XILO_PUSH_TOKEN }}
           cache: admin/skifli-nixos
+          # build-with-xilo-watch.sh owns watching and catch-up retries.
+          push: false
 
       - name: Configure private Xilo pull credentials
         env:
@@ -116,6 +118,8 @@ jobs:
           url: https://nixos-cache.warp-racing.com
           token: ${{ secrets.XILO_PUSH_TOKEN }}
           cache: admin/skifli-nixos
+          # build-with-xilo-watch.sh owns watching and catch-up retries.
+          push: false
 
       - name: Configure private Xilo pull credentials
         env:
