@@ -2,6 +2,7 @@
   hostVars,
   lib,
   pkgs,
+  pkgsUnstable,
   userVars,
   ...
 }:
@@ -113,9 +114,146 @@ let
     cp ${pkgs.writeText "erase-button-metadata.json" (builtins.toJSON eraseButtonMetadata)} "$out/metadata.json"
   '';
 
+  # Hold-to-draw in Wayscriber's light passthrough mode. OTD calls Press while
+  # the primary pen barrel button is held, which removes the overlay's empty
+  # input region, and Release afterwards, restoring click-through.
+  wayscriberLightMetadata = {
+    Name = "Wayscriber Light Draw";
+    Owner = "ami";
+    Description = "Bind a button to hold-to-draw in Wayscriber light passthrough mode.";
+    PluginVersion = "1.0.0.0";
+    SupportedDriverVersion = "0.6.7.0";
+    MaxSupportedDriverVersion = null;
+    RepositoryUrl = null;
+    DownloadUrl = null;
+    CompressionFormat = null;
+    SHA256 = null;
+    WikiUrl = null;
+    LicenseIdentifier = "MIT";
+  };
+
+  wayscriberLightSource = pkgs.writeText "WayscriberLightBinding.cs" ''
+    using System;
+    using System.Diagnostics;
+    using OpenTabletDriver.Plugin;
+    using OpenTabletDriver.Plugin.Attributes;
+    using OpenTabletDriver.Plugin.Tablet;
+
+    namespace wayscriber_light;
+
+    [PluginName("Wayscriber Light Draw")]
+    public sealed class WayscriberLightBinding : IStateBinding
+    {
+        private const string Wayscriber = "${lib.getExe pkgsUnstable.wayscriber}";
+
+        public void Press(TabletReference tablet, IDeviceReport report)
+        {
+            Run("--light-draw-on");
+        }
+
+        public void Release(TabletReference tablet, IDeviceReport report)
+        {
+            Run("--light-draw-off");
+        }
+
+        private static void Run(string argument)
+        {
+            try
+            {
+                var startInfo = new ProcessStartInfo(Wayscriber)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                startInfo.ArgumentList.Add(argument);
+
+                using var process = Process.Start(startInfo);
+            }
+            catch (Exception exception)
+            {
+                Log.Exception(exception);
+            }
+        }
+    }
+  '';
+
+  wayscriberLightProject = pkgs.writeText "wayscriber_light.csproj" ''
+    <Project Sdk="Microsoft.NET.Sdk">
+      <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <AssemblyName>wayscriber_light</AssemblyName>
+        <RootNamespace>wayscriber_light</RootNamespace>
+      </PropertyGroup>
+      <ItemGroup>
+        <Reference Include="OpenTabletDriver.Plugin">
+          <HintPath>${pkgs.opentabletdriver}/lib/OpenTabletDriver/OpenTabletDriver.Plugin.dll</HintPath>
+          <Private>false</Private>
+        </Reference>
+      </ItemGroup>
+    </Project>
+  '';
+
+  wayscriberLightPlugin = pkgs.stdenvNoCC.mkDerivation {
+    pname = "opentabletdriver-plugin-wayscriber-light";
+    version = "1.0.0";
+    dontUnpack = true;
+    dontConfigureNuget = true;
+    dontStrip = true;
+    nativeBuildInputs = [ pkgs.dotnet-sdk_8 ];
+    buildPhase = ''
+      runHook preBuild
+      cp ${wayscriberLightSource} WayscriberLightBinding.cs
+      cp ${wayscriberLightProject} wayscriber_light.csproj
+      export HOME="$TMPDIR"
+      export DOTNET_CLI_HOME="$TMPDIR"
+      dotnet build wayscriber_light.csproj -c Release -o out --nologo \
+        -p:RestoreIgnoreFailedSources=true \
+        -p:NuGetAudit=false \
+        -p:ContinuousIntegrationBuild=true \
+        -p:Deterministic=true \
+        -nodeReuse:false
+      runHook postBuild
+    '';
+    installPhase = ''
+      runHook preInstall
+      install -Dm755 out/wayscriber_light.dll "$out/wayscriber_light.dll"
+      install -Dm644 ${pkgs.writeText "wayscriber-light-metadata.json" (builtins.toJSON wayscriberLightMetadata)} "$out/metadata.json"
+      runHook postInstall
+    '';
+  };
+
+  monitorToggleBinding = {
+    Path = "monitor_toggle.monitor_toggle_binding";
+    Settings = [
+      {
+        Property = "mode";
+        Value = "Cycle";
+      }
+      {
+        Property = "offset_x";
+        Value = joinValues cycleOffsetX;
+      }
+      {
+        Property = "offset_y";
+        Value = joinValues cycleOffsetY;
+      }
+      {
+        Property = "width_multiplier";
+        Value = joinValues cycleWidthMultiplier;
+      }
+      {
+        Property = "height_multiplier";
+        Value = joinValues cycleHeightMultiplier;
+      }
+    ];
+    Enable = true;
+  };
+
   # Settings are derived from the host's monitor declarations in
   # hosts/<hostname>/variables.nix; changing output modes, scales or positions
-  # updates the tablet mapping and pen-button cycle automatically.
+  # updates the tablet mapping and express-key cycle automatically.
   settings = {
     Revision = "0.6.7";
     Profiles = [
@@ -198,34 +336,13 @@ let
           };
           PenButtons = [
             {
-              Path = "erase_button.erase_button";
+              Path = "wayscriber_light.WayscriberLightBinding";
               Settings = [ ];
               Enable = true;
             }
             {
-              Path = "monitor_toggle.monitor_toggle_binding";
-              Settings = [
-                {
-                  Property = "mode";
-                  Value = "Cycle";
-                }
-                {
-                  Property = "offset_x";
-                  Value = joinValues cycleOffsetX;
-                }
-                {
-                  Property = "offset_y";
-                  Value = joinValues cycleOffsetY;
-                }
-                {
-                  Property = "width_multiplier";
-                  Value = joinValues cycleWidthMultiplier;
-                }
-                {
-                  Property = "height_multiplier";
-                  Value = joinValues cycleHeightMultiplier;
-                }
-              ];
+              Path = "erase_button.erase_button";
+              Settings = [ ];
               Enable = true;
             }
           ];
@@ -268,7 +385,7 @@ let
             }
             null
             null
-            null
+            monitorToggleBinding
             null
             null
             null
@@ -301,6 +418,7 @@ in
       "OpenTabletDriver/settings.json".text = builtins.toJSON settings;
       "OpenTabletDriver/Plugins/Monitor Toggle".source = monitorTogglePlugin;
       "OpenTabletDriver/Plugins/Erase Button".source = eraseButtonPlugin;
+      "OpenTabletDriver/Plugins/Wayscriber Light Draw".source = wayscriberLightPlugin;
     };
   };
 

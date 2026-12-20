@@ -728,6 +728,24 @@ in
       "--daemon-toggle"
     ];
   };
+  "Mod+Ctrl+W" = {
+    _props = {
+      hotkey-overlay-title = "Toggle Wayscriber light passthrough";
+    };
+    spawn = [
+      "wayscriber"
+      "--light-toggle"
+    ];
+  };
+  "Mod+Alt+W" = {
+    _props = {
+      hotkey-overlay-title = "Toggle Wayscriber light-mode drawing";
+    };
+    spawn = [
+      "wayscriber"
+      "--light-draw-toggle"
+    ];
+  };
 
   # MEDIA KEYS
   "XF86AudioRaiseVolume" = {

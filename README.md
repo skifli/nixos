@@ -199,6 +199,8 @@ The app toggle shortcuts will focus the application if already open, launch it i
 | `Mod + Shift + D`       | TigerVNC viewer                                                                                            |
 | `Mod + Shift + Y`       | Affinity suite                                                                                             |
 | `Mod + Shift + W`       | Toggle Wayscriber screen annotation overlay ([`wayscriber`](users/programs/misc/wayscriber.nix))           |
+| `Mod + Ctrl + W`        | Enter/leave Wayscriber light passthrough mode (click-through annotations)                                  |
+| `Mod + Alt + W`         | Toggle Wayscriber light-mode drawing (sticky; hold primary pen barrel button instead for push-to-draw)      |
 | `Print`                 | Open LumineCapture screenshot editor ([`lumine-capture`](users/programs/misc/lumine-capture.nix))          |
 | `Shift + Print`         | Full-screen screenshot, save + copy to clipboard ([LumineCapture](users/programs/misc/lumine-capture.nix)) |
 | `Ctrl + Print`          | Region OCR via LumineCapture, save + copy ([`lumine-capture`](users/programs/misc/lumine-capture.nix))     |

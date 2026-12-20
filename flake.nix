@@ -147,6 +147,7 @@
       # Workarounds for upstream nixpkgs issues; see overlays/.
       msitoolsOverlay = import ./overlays/msitools.nix;
       anytypeHeartLtoOverlay = import ./overlays/anytype-heart-lto.nix;
+      wayscriberLightToastsOverlay = import ./overlays/wayscriber-light-toasts.nix;
 
       # Helper function to generate attributes for all systems in the list
       mkHost =
@@ -170,7 +171,10 @@
             pkgsUnstable = import inputs.nixpkgs-unstable {
               inherit system;
               config.allowUnfree = true;
-              overlays = [ anytypeHeartLtoOverlay ];
+              overlays = [
+                anytypeHeartLtoOverlay
+                wayscriberLightToastsOverlay
+              ];
             };
 
             inherit
