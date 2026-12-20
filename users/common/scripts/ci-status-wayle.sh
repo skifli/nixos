@@ -25,10 +25,10 @@ REPO_CACHE_TTL="${CI_STATUS_REPO_CACHE_TTL:-3600}"
 # full scan comfortably below the limit while still feeling live.
 RUN_CACHE_TTL="${CI_STATUS_RUN_CACHE_TTL:-300}"
 NOTIFY_BATCH_GRACE="${CI_STATUS_BATCH_GRACE:-180}"
-# Comma-separated workflow names whose success notifications are muted.
-# Failures always notify; unset means every success notifies.
-MUTE_SUCCESS_WORKFLOWS="${CI_STATUS_MUTE_SUCCESS_WORKFLOWS:-}"
-MUTE_SUCCESS_WORKFLOWS_JSON=$(jq -cn --arg list "$MUTE_SUCCESS_WORKFLOWS" '
+# Comma-separated workflow names whose notifications are fully muted
+# (starts and all results). Unset means every notification notifies.
+MUTE_WORKFLOWS="${CI_STATUS_MUTE_WORKFLOWS:-}"
+MUTE_WORKFLOWS_JSON=$(jq -cn --arg list "$MUTE_WORKFLOWS" '
     $list | split(",") | map(gsub("^[[:space:]]+|[[:space:]]+$"; "")) | map(select(length > 0))
 ')
 # CI_STATUS_ORGS (unset) scans every organisation the account belongs to.
@@ -395,13 +395,13 @@ notify_run_transitions() {
             )
         ' <<<"$tracked")
     else
-        # Successes for muted workflows are never announced; mark them as
-        # handled now so they do not linger in the notification queue.
-        tracked=$(jq -c --argjson mute "$MUTE_SUCCESS_WORKFLOWS_JSON" '
+        # Muted workflows never announce starts or results; mark finished
+        # entries handled now so they do not linger in the notification queue.
+        tracked=$(jq -c --argjson mute "$MUTE_WORKFLOWS_JSON" '
             with_entries(
               if (.key | startswith("_")) then .
               else .value |= (
-                if ((.state // "") == "finished:success")
+                if ((.state // "") | startswith("finished:"))
                    and (((.workflow // "") as $w | ($mute | index($w))) != null)
                 then .notified = true
                 else .
@@ -414,7 +414,7 @@ notify_run_transitions() {
         # One grouped notification per commit when workflows start.
         while IFS= read -r payload; do
             notify_ci "$(jq -r '.repo' <<<"$payload")" "$(jq -r '.summary' <<<"$payload")" "$(jq -r '.body' <<<"$payload")"
-        done < <(jq -c --argjson mute "$MUTE_SUCCESS_WORKFLOWS_JSON" '
+        done < <(jq -c --argjson mute "$MUTE_WORKFLOWS_JSON" '
             map(select(.workflow as $w | ($mute | index($w)) == null))
             | group_by([.repo, (if .sha == "" then "run:" + .id else .sha end)])
             | .[]
@@ -528,11 +528,12 @@ notify_run_transitions() {
             notify_ci "$(jq -r '.repo' <<<"$payload")" "$(jq -r '.summary' <<<"$payload")" "$(jq -r '.body' <<<"$payload")"
             tracked=$(jq -c --argjson ids "$(jq -c '.ids' <<<"$payload")" \
                 'reduce $ids[] as $id (. ; .[$id].notified = true)' <<<"$tracked")
-        done < <(jq -c --argjson repos "$REPOS_JSON" '
+        done < <(jq -c --argjson repos "$REPOS_JSON" --argjson mute "$MUTE_WORKFLOWS_JSON" '
             to_entries
             | map(select(.key | startswith("_") | not))
             | map(.value + {id: .key})
             | map(select(.repo as $repo | $repos | index($repo)))
+            | map(select(.workflow as $w | ($mute | index($w)) == null))
             | map(select((.state // "") | startswith("finished:")))
             | map(select((.state // "") != "finished:cancelled"))
             | map(select(.notified != true))
