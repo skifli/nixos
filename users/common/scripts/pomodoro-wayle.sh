@@ -9,23 +9,36 @@ STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/pomodoro"
 STATE_FILE="$STATE_DIR/state"
 mkdir -p "$STATE_DIR"
 
-# Read current state
-if [[ -f "$STATE_FILE" ]]; then
-    source "$STATE_FILE"
-    # Sanitize state: idle must have zero durations
-    if [[ "$PHASE" == "idle" ]]; then
-        REMAINING=0
-        TOTAL_DURATION=0
-        START_TIME=0
-        PAUSED=0
-    fi
-else
-    PHASE="idle"      # idle, focus, break
+# Defaults, then load the state file if it has content. An empty or partial
+# state file must not trip `set -u`; otherwise the script exits with no output
+# and Wayle hides the module.
+PHASE="idle"      # idle, focus, break
+REMAINING=0
+ROUND=0
+START_TIME=0
+PAUSED=0
+TOTAL_DURATION=0
+
+if [[ -s "$STATE_FILE" ]]; then
+    source "$STATE_FILE" || true
+fi
+
+# Sanitize loaded values
+case "$PHASE" in
+    idle|focus|break) ;;
+    *) PHASE="idle" ;;
+esac
+[[ "$REMAINING" =~ ^[0-9]+$ ]] || REMAINING=0
+[[ "$ROUND" =~ ^[0-9]+$ ]] || ROUND=0
+[[ "$START_TIME" =~ ^[0-9]+$ ]] || START_TIME=0
+[[ "$PAUSED" =~ ^[01]$ ]] || PAUSED=0
+[[ "$TOTAL_DURATION" =~ ^[0-9]+$ ]] || TOTAL_DURATION=0
+
+if [[ "$PHASE" == "idle" ]]; then
     REMAINING=0
-    ROUND=0
+    TOTAL_DURATION=0
     START_TIME=0
     PAUSED=0
-    TOTAL_DURATION=0
 fi
 
 # Handle actions from wayle clicks
