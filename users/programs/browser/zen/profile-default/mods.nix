@@ -1,5 +1,5 @@
-# Declarative mod installation from the Sine store
-# Mod IDs: https://github.com/sineorg/store/tree/main/mods
+# Declarative mod installation through Sine (Linux only)
+# Mod IDs are the directory names under https://github.com/sineorg/store/tree/main/mods
 # Legacy Zen theme-store UUIDs still work as a fallback.
 # Note: Browser must be restarted for changes to take effect.
 [
@@ -19,3 +19,16 @@
   "4ab93b88-151c-451b-a1b7-a1e0e28fa7f8" # No Sidebar Scrollbar (Zen Mods)
   # Ghost Tabs is implemented locally in userChrome.nix (not in the Sine store).
 ]
+# sine.enable installs the Sine engine and its autoconfig loader.
+# sine.mods is fetched at activation, so mods refresh on `home-manager switch`
+# rather than by Sine's own updater, which is disabled for managed mods.
+#
+# A mod ID missing from the Sine store falls back to the vanilla Zen theme
+# store. If neither responds, the installed copy is kept and a warning printed.
+#
+# Mod preference defaults are applied on startup, so a mod renders as its author
+# intended without opening about:preferences first. Anything changed later in
+# Sine's settings UI overrides them and survives switches.
+#
+# sine.enable conflicts with the `mods` option (see 05-mods-installation.nix);
+# pick one per profile. Note: browser must be restarted for changes to take effect.
