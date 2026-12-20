@@ -22,6 +22,8 @@
       '')
     ];
 
+    xdg.configFile."wayscriber/config.toml".source = ./wayscriber-config.toml;
+
     # Keep the wayscriber daemon running so the overlay toggles instantly
     systemd.user.services.wayscriber = {
       Unit = {
