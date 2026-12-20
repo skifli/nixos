@@ -8,6 +8,7 @@
 let
   primaryBrowser = builtins.elemAt userVars.programs.browsers 0;
   isAarch64Linux = pkgs.stdenv.hostPlatform.system == "aarch64-linux";
+  focusGateHost = import ./zen/focus-gate-host.nix { inherit pkgs; };
 
   widevineGmpPath =
     pkgs.runCommand "widevine-gmp"
@@ -54,7 +55,10 @@ in
         # Reference: https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging
         # Option 1: Via Home Manager
         # Source: https://github.com/0xc000022070/zen-browser-flake/blob/main/examples/14-native-messaging.nix
-        nativeMessagingHosts = [ pkgs.firefoxpwa ];
+        nativeMessagingHosts = [
+          pkgs.firefoxpwa
+          focusGateHost
+        ];
 
         # Auto sets up mimes etc https://github.com/0xc000022070/zen-browser-flake/blob/42f41abcef13dc81c85407b57aa1fd1bde46e46c/hm-module/default-browser.nix#L33
         setAsDefaultBrowser = primaryBrowser == "zen-beta" || primaryBrowser == "zen";

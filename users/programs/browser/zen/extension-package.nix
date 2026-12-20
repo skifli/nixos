@@ -8,8 +8,9 @@
 }:
 let
   inherit (pkgs) lib;
-  hostPatterns =
-    if policy == null then [ ] else map (site: "*://*.${site.domain}/*") policy.blockedSites;
+  policySites =
+    if policy == null then [ ] else policy.blockedSites ++ (policy.focusBlockedSites or [ ]);
+  hostPatterns = lib.unique (map (site: "*://*.${site.domain}/*") policySites);
   packagedManifest =
     if policy == null then
       manifest
