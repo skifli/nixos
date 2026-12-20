@@ -32,7 +32,7 @@ jobs:
         env:
           NIX_CONFIG: "access-tokens = github.com=${{ secrets.GH_PAT }}"
         with:
-          token: ${{ secrets.GH_PAT }}
+          token: ${{ secrets.GITHUB_TOKEN }}
           pr-title: "Bump flake.lock"
           pr-assignees: "skifli"
           pr-labels: |
