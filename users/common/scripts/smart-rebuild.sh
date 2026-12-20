@@ -57,26 +57,30 @@ workflow_cmd="
   # Retry transient fetch/substitute failures, matching the CI Xilo build
   # script's retry behaviour. Do not use --fallback locally: retry the caches
   # rather than silently building missing packages from source.
-  nh_log=\$(mktemp)
+  #
+  # Read only the new portion of the outer script(1) log for each attempt.
+  # Piping nh through tee would hide the TTY from nix-output-monitor and make
+  # it dump repeated trace boxes instead of redrawing them in place.
+  nh_log_file='$rebuild_log'
   is_transient_network_failure() {
-    grep -Eiq \\
-      'HTTP (error|status code):?[[:space:]]*(408|425|429|500|502|503|504)|HTTP/[0-9.]+[[:space:]]+(408|425|429|500|502|503|504)|curl: \\((6|7|18|28|35|52|55|56|92)\\)|curl error code=(6|7|18|28|35|52|55|56|92)|HTTP error 200|failure when receiving data from the peer|API rate limit exceeded|temporary failure in name resolution|could not resolve host|name or service not known|connection timed out|operation timed out|connection reset by peer|network is unreachable|no route to host|connection refused|TLS handshake timeout|SSL connect error|unexpected EOF|unexpected end of file|premature EOF|stream error in the HTTP/2 framing layer|HTTP/2 stream [0-9]+ reset|INTERNAL_ERROR' \\
-      \"\$1\"
+    tail -c +\$((\$1 + 1)) \"\$nh_log_file\" 2>/dev/null | grep -Eiq \\
+      'HTTP (error|status code):?[[:space:]]*(408|425|429|500|502|503|504)|HTTP/[0-9.]+[[:space:]]+(408|425|429|500|502|503|504)|curl: \\((6|7|18|28|35|52|55|56|92)\\)|curl error code=(6|7|18|28|35|52|55|56|92)|HTTP error 200|failure when receiving data from the peer|API rate limit exceeded|temporary failure in name resolution|could not resolve host|name or service not known|connection timed out|operation timed out|connection reset by peer|network is unreachable|no route to host|connection refused|TLS handshake timeout|SSL connect error|unexpected EOF|unexpected end of file|premature EOF|stream error in the HTTP/2 framing layer|HTTP/2 stream [0-9]+ reset|INTERNAL_ERROR'
   }
 
-  set -o pipefail
   nh_status=1
   build_attempts=5
   for ((attempt = 1; attempt <= build_attempts; attempt++)); do
-    : > \"\$nh_log\"
+    nh_log_offset=\$(stat -c %s \"\$nh_log_file\" 2>/dev/null || echo 0)
     echo \"Rebuild attempt \$attempt/\$build_attempts...\"
-    nh os switch path:. --accept-flake-config -H $HOSTNAME 2>&1 | tee \"\$nh_log\"
+    nh os switch path:. --accept-flake-config -H $HOSTNAME
     nh_status=\$?
 
     if [[ \$nh_status -eq 0 ]]; then
       break
     fi
-    if ! is_transient_network_failure \"\$nh_log\"; then
+    # Give script(1) a moment to flush the final PTY output to its log.
+    sleep 0.2
+    if ! is_transient_network_failure \"\$nh_log_offset\"; then
       echo \"Rebuild failed with no recognised transient network error; not retrying.\"
       break
     fi
@@ -89,7 +93,6 @@ workflow_cmd="
     echo \"Transient fetch/substitute failure (attempt \$attempt/\$build_attempts); retrying in \${delay}s...\"
     sleep \"\$delay\"
   done
-  rm -f \"\$nh_log\"
 
   kill \$sudo_keepalive_pid 2>/dev/null || true
   wait \$sudo_keepalive_pid 2>/dev/null || true
@@ -99,7 +102,7 @@ printf '%s\n' "$workflow_cmd" > "$workflow_script"
 
 wrapper_cmd="
   start_time=\$(date +%s.%N)
-  script -q -e -c \"$SHELL_BIN -i -c 'source $workflow_script'\" \"$rebuild_log\"
+  script -q -e -f -c \"$SHELL_BIN -i -c 'source $workflow_script'\" \"$rebuild_log\"
   nh_status=\$?
 
   if [ \$nh_status -eq 125 ]; then
