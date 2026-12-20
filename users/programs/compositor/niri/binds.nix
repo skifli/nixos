@@ -1118,13 +1118,59 @@ in
       "status-menu"
     ];
   };
+  # POMODORO TIMER
   "Mod+Ctrl+T" = {
     _props = {
-      hotkey-overlay-title = "Start or pause pomodoro timer";
+      hotkey-overlay-title = "Start, pause, or resume pomodoro timer";
     };
     spawn = [
       "/home/${userVars.username}/.local/bin/pomodoro-wayle.sh"
       "start-pause"
+    ];
+  };
+  "Mod+Ctrl+Shift+P" = {
+    _props = {
+      hotkey-overlay-title = "Pause pomodoro timer";
+    };
+    spawn = [
+      "/home/${userVars.username}/.local/bin/pomodoro-wayle.sh"
+      "pause"
+    ];
+  };
+  "Mod+Ctrl+Shift+U" = {
+    _props = {
+      hotkey-overlay-title = "Unpause pomodoro timer";
+    };
+    spawn = [
+      "/home/${userVars.username}/.local/bin/pomodoro-wayle.sh"
+      "unpause"
+    ];
+  };
+  "Mod+Ctrl+B" = {
+    _props = {
+      hotkey-overlay-title = "Start pomodoro break now";
+    };
+    spawn = [
+      "/home/${userVars.username}/.local/bin/pomodoro-wayle.sh"
+      "start-break"
+    ];
+  };
+  "Mod+Ctrl+Alt+R" = {
+    _props = {
+      hotkey-overlay-title = "Reset pomodoro session";
+    };
+    spawn = [
+      "/home/${userVars.username}/.local/bin/pomodoro-wayle.sh"
+      "reset"
+    ];
+  };
+  "Mod+Ctrl+Alt+S" = {
+    _props = {
+      hotkey-overlay-title = "Skip current pomodoro phase";
+    };
+    spawn = [
+      "/home/${userVars.username}/.local/bin/pomodoro-wayle.sh"
+      "skip"
     ];
   };
   "Mod+I" = {

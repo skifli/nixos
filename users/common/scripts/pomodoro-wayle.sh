@@ -1,13 +1,24 @@
 #!/usr/bin/env bash
 # Wayle pomodoro module - outputs current state for polling
 # State file: ~/.local/state/pomodoro/state
-# Actions: left-click = start/pause, right-click = skip, middle-click = reset
+# Actions:
+#   start-pause  left-click / Mod+Ctrl+T: start, pause, or resume
+#   pause        pause the current focus or break timer
+#   unpause      resume a paused focus or break timer
+#   start-break  go on a 5-minute break immediately
+#   skip         right-click: skip focus to break, or end break early
+#   reset        middle-click: reset back to idle
 
 set -euo pipefail
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/pomodoro"
 STATE_FILE="$STATE_DIR/state"
 mkdir -p "$STATE_DIR"
+
+FOCUS_SECONDS=1500  # 25 min
+BREAK_SECONDS=300   # 5 min
+ICON="$HOME/.local/share/misc/Anki-icon.svg"
+NOW=$(date +%s)
 
 # Defaults, then load the state file if it has content. An empty or partial
 # state file must not trip `set -u`; otherwise the script exits with no output
@@ -41,49 +52,114 @@ if [[ "$PHASE" == "idle" ]]; then
     PAUSED=0
 fi
 
-# Handle actions from wayle clicks
+notify_pomodoro() {
+    local urgency="$1" title="$2" body="$3"
+    if [[ "$urgency" == "critical" ]]; then
+        notify-send -e -a "pomodoro" -i "$ICON" -u critical -t 0 "$title" "$body"
+    else
+        notify-send -e -a "pomodoro" -i "$ICON" -u "$urgency" "$title" "$body"
+    fi
+}
+
+set_dnd() {
+    local target="$1" current
+    current=$(wayle notify status 2>/dev/null | grep -i "Do Not Disturb" | grep -i "enabled" || true)
+    if [[ "$target" == "on" && -z "$current" ]]; then
+        wayle notify dnd 2>/dev/null || true
+    elif [[ "$target" == "off" && -n "$current" ]]; then
+        wayle notify dnd 2>/dev/null || true
+    fi
+}
+
+start_focus() {
+    PHASE="focus"
+    ROUND=$((ROUND + 1))
+    REMAINING=$FOCUS_SECONDS
+    TOTAL_DURATION=$FOCUS_SECONDS
+    START_TIME=$NOW
+    PAUSED=0
+    notify_pomodoro low "Focus started" "Round $ROUND: 25 minutes. Notifications muted."
+    set_dnd "on"
+}
+
+start_break() {
+    PHASE="break"
+    REMAINING=$BREAK_SECONDS
+    TOTAL_DURATION=$BREAK_SECONDS
+    START_TIME=$NOW
+    PAUSED=0
+    set_dnd "off"
+    notify_pomodoro normal "Break started" "5 minutes break. Notifications unmuted."
+}
+
+pause_timer() {
+    local elapsed remaining
+    elapsed=$((NOW - START_TIME))
+    remaining=$((TOTAL_DURATION - elapsed))
+    if (( remaining > 0 )); then
+        REMAINING=$remaining
+        PAUSED=1
+    fi
+}
+
+resume_timer() {
+    # Start a new segment for the saved remaining time so resuming does not
+    # reset the countdown and focus-gate-host.py still gets the right duration.
+    TOTAL_DURATION=$REMAINING
+    START_TIME=$NOW
+    PAUSED=0
+}
+
+end_break() {
+    local urgency="$1" title="$2"
+    PHASE="idle"
+    REMAINING=0
+    TOTAL_DURATION=0
+    START_TIME=0
+    PAUSED=0
+    set_dnd "off"
+    if (( ROUND >= 4 )); then
+        ROUND=0
+        notify_pomodoro "$urgency" "Pomodoro complete" "4 rounds done! Take a long break."
+    else
+        notify_pomodoro "$urgency" "$title" "Ready for Round $((ROUND + 1))? Click to start."
+    fi
+}
+
+# Handle actions from wayle clicks and niri keybindings
 ACTION="${1:-}"
 case "$ACTION" in
     start-pause)
         if [[ "$PHASE" == "idle" ]]; then
-            PHASE="focus"
-            ROUND=$((ROUND + 1))
-            REMAINING=1500  # 25 min
-            TOTAL_DURATION=1500
-            START_TIME=$(date +%s)
-            PAUSED=0
-            notify-send -e -a "pomodoro" -i "$HOME/.local/share/misc/Anki-icon.svg" -u low "Focus started" "Round $ROUND: 25 minutes. Notifications muted."
-            wayle notify dnd 2>/dev/null || true
+            start_focus
         elif [[ "$PHASE" == "focus" || "$PHASE" == "break" ]]; then
             if [[ "$PAUSED" == "1" ]]; then
-                # Resume
-                PAUSED=0
-                START_TIME=$(date +%s)
+                resume_timer
             else
-                # Pause
-                PAUSED=1
-                # Calculate remaining from elapsed
-                ELAPSED=$(( $(date +%s) - START_TIME ))
-                REMAINING=$(( REMAINING - ELAPSED ))
+                pause_timer
             fi
+        fi
+        ;;
+    pause)
+        if [[ "$PHASE" != "idle" && "$PAUSED" == "0" ]]; then
+            pause_timer
+        fi
+        ;;
+    unpause)
+        if [[ "$PHASE" != "idle" && "$PAUSED" == "1" ]]; then
+            resume_timer
+        fi
+        ;;
+    start-break)
+        if [[ "$PHASE" == "idle" || "$PHASE" == "focus" ]]; then
+            start_break
         fi
         ;;
     skip)
         if [[ "$PHASE" == "focus" ]]; then
-            # Skip to break
-            PHASE="break"
-            REMAINING=300  # 5 min
-            TOTAL_DURATION=300
-            START_TIME=$(date +%s)
-            PAUSED=0
-            wayle notify dnd 2>/dev/null || true
-            notify-send -e -a "pomodoro" -i "$HOME/.local/share/misc/Anki-icon.svg" -u normal "Break started" "5 minutes break. Notifications unmuted."
+            start_break
         elif [[ "$PHASE" == "break" ]]; then
-            # Skip break, go to idle
-            PHASE="idle"
-            REMAINING=0
-            ROUND=0
-            notify-send -e -a "pomodoro" -i "$HOME/.local/share/misc/Anki-icon.svg" -u low "Pomodoro ended" "Session complete."
+            end_break low "Break skipped"
         fi
         ;;
     reset)
@@ -92,35 +168,29 @@ case "$ACTION" in
         ROUND=0
         START_TIME=0
         PAUSED=0
-        wayle notify dnd 2>/dev/null || true
-        notify-send -e -a "pomodoro" -i "$HOME/.local/share/misc/Anki-icon.svg" -u low "Pomodoro reset" "Ready for new session."
+        TOTAL_DURATION=0
+        set_dnd "off"
+        notify_pomodoro low "Pomodoro reset" "Ready for new session."
         ;;
 esac
 
 # Update remaining time if running
 if [[ "$PHASE" == "focus" || "$PHASE" == "break" ]] && [[ "$PAUSED" == "0" ]]; then
-    ELAPSED=$(( $(date +%s) - START_TIME ))
+    ELAPSED=$(( NOW - START_TIME ))
     REMAINING=$(( TOTAL_DURATION - ELAPSED ))
-    if [[ $REMAINING -le 0 ]]; then
+    if (( REMAINING <= 0 )); then
         REMAINING=0
         if [[ "$PHASE" == "focus" ]]; then
             # Focus complete -> break
             PHASE="break"
-            REMAINING=300
-            TOTAL_DURATION=300
-            START_TIME=$(date +%s)
-            wayle notify dnd 2>/dev/null || true
-            notify-send -e -a "pomodoro" -i "$HOME/.local/share/misc/Anki-icon.svg" -u critical -t 0 "Focus complete" "Round $ROUND finished. Time for a 5-minute break."
+            REMAINING=$BREAK_SECONDS
+            TOTAL_DURATION=$BREAK_SECONDS
+            START_TIME=$NOW
+            set_dnd "off"
+            notify_pomodoro critical "Focus complete" "Round $ROUND finished. Time for a 5-minute break."
         else
             # Break complete -> next focus or idle
-            if [[ $ROUND -ge 4 ]]; then
-                PHASE="idle"
-                ROUND=0
-                notify-send -e -a "pomodoro" -i "$HOME/.local/share/misc/Anki-icon.svg" -u critical -t 0 "Pomodoro complete" "4 rounds done! Take a long break."
-            else
-                PHASE="idle"
-                notify-send -e -a "pomodoro" -i "$HOME/.local/share/misc/Anki-icon.svg" -u critical -t 0 "Break ended" "Ready for Round $((ROUND + 1))? Click to start."
-            fi
+            end_break critical "Break ended"
         fi
     fi
 fi
@@ -152,6 +222,10 @@ case "$PHASE" in
     break)
         MIN=$(( REMAINING / 60 ))
         SEC=$(( REMAINING % 60 ))
-        printf "☕ %d:%02d" "$MIN" "$SEC"
+        if [[ $PAUSED -eq 1 ]]; then
+            printf "⏸️ %d:%02d" "$MIN" "$SEC"
+        else
+            printf "☕ %d:%02d" "$MIN" "$SEC"
+        fi
         ;;
 esac

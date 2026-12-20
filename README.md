@@ -227,6 +227,22 @@ The app toggle shortcuts will focus the application if already open, launch it i
 
 </details>
 
+<details>
+<summary>Pomodoro timer</summary>
+
+Configured in [`pomodoro-wayle.sh`](users/common/scripts/pomodoro-wayle.sh) and the Wayle module in [`wayle-pomodoro-ci.nix`](users/programs/desktop-shell/wayle-pomodoro-ci.nix). The bar's 🍅 module also supports left-click (start / pause / resume), right-click (skip), and middle-click (reset). Focus rounds mute notifications; breaks and reset unmute them.
+
+| Keybinding               | Action                                                           |
+| :----------------------- | :--------------------------------------------------------------- |
+| `Mod + Ctrl + T`         | Start focus from idle, or pause / resume the timer               |
+| `Mod + Ctrl + Shift + P` | Pause the current focus or break timer                           |
+| `Mod + Ctrl + Shift + U` | Unpause the current focus or break timer                         |
+| `Mod + Ctrl + B`         | Go on a 5-minute break now                                       |
+| `Mod + Ctrl + Alt + S`   | Skip the current phase (focus to break, or end break early)      |
+| `Mod + Ctrl + Alt + R`   | Reset the session to idle and clear the round count              |
+
+</details>
+
 ### Touchscreen gestures (fydetabduo)
 
 I use `lisgd` plus a small bottom-edge hold daemon ([`touch-gestures.py`](users/fynix/scripts/touch-gestures.py)), which is kept running by [`touch-gestures-supervisor.sh`](users/fynix/scripts/touch-gestures-supervisor.sh). They follow auto-rotation and automatically switch between the original touchscreen and the stylus-arbitration clone.
