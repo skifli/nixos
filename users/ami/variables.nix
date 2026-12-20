@@ -69,15 +69,23 @@ common
     binds = common.niri.binds // {
       "Mod+1" = {
         _props = {
-          hotkey-overlay-title = "Focus monitor left (also with left arrow and Mod+Alt+H)";
+          hotkey-overlay-title = "Focus upper monitor (Acer)";
         };
-        focus-monitor-left = [ ];
+        focus-monitor = "HDMI-A-2";
       };
       "Mod+2" = {
         _props = {
-          hotkey-overlay-title = null;
+          hotkey-overlay-title = "Focus lower monitor (UGEE)";
         };
-        focus-monitor-right = [ ];
+        focus-monitor = "DP-1";
+      };
+      "Mod+Alt+Up" = {
+        _props.hotkey-overlay-title = null;
+        focus-monitor-up = [ ];
+      };
+      "Mod+Alt+Down" = {
+        _props.hotkey-overlay-title = null;
+        focus-monitor-down = [ ];
       };
       "Mod+Alt+H" = {
         _props = {
@@ -322,6 +330,13 @@ common
         )
       '';
     };
+  };
+
+  # UGEE S640 digitizer active area in millimetres.
+  tablet = {
+    name = "UGEE S640";
+    width = 159.99;
+    height = 99.97;
   };
 
   bar = {

@@ -139,8 +139,8 @@ Configured in [`users/programs/compositor/niri/binds.nix`](users/programs/compos
 | `Mod + K` / `Mod + Up`            | Focus window up (in a vertical column)                                                          |
 | `Mod + Ctrl + J` / `Down`         | Focus workspace down                                                                            |
 | `Mod + Ctrl + K` / `Up`           | Focus workspace up                                                                              |
-| `Mod + 1` / `Mod + Alt + H`       | Focus left monitor (`HDMI-A-2`)                                                                 |
-| `Mod + 2` / `Mod + Alt + L`       | Focus right monitor (`DP-1`)                                                                    |
+| `Mod + 1` / `Mod + Alt + Up`      | Focus upper monitor (`HDMI-A-2`)                                                                |
+| `Mod + 2` / `Mod + Alt + Down`    | Focus lower monitor (`DP-1`)                                                                    |
 | `Mod + Shift + 1 .. 8`            | Jump straight to workspace 1 through 8                                                          |
 | `Mod + Tab`                       | Smart overview (centers active workspaces)                                                      |
 | `Mod + Shift + Tab`               | Standard overview toggle                                                                        |

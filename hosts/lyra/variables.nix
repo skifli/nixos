@@ -75,9 +75,10 @@
       # resolution.
       mode = "1440x900";
       scale = 1.0;
+      # The UGEE panel sits below the 1920px-wide Acer; centre-align it.
       position = {
-        x = 1920;
-        y = 0;
+        x = 240;
+        y = 1080;
       };
     };
     "HDMI-A-2" = {

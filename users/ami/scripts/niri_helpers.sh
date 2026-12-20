@@ -195,12 +195,7 @@ move_windows() {
         if [ -n "$win_id" ]; then
             niri msg action focus-window --id "$win_id"
 
-            if [ "$target_mon" = "$MON_2" ]; then
-                niri msg action move-column-to-monitor-right
-            else
-                niri msg action move-column-to-monitor-left
-            fi
-
+            niri msg action move-column-to-monitor "$target_mon"
             niri msg action focus-monitor "$target_mon"
             niri msg action move-column-to-workspace "$target_ws"
 

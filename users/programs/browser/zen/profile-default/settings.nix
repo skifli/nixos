@@ -335,9 +335,8 @@
   # the search popup stays centred while the page window opens bottom-right.
   "zen.little-window.urlbar-opens-new-window" = true;
 
-  # Browser lives on the left monitor, so the sidebar is on the left to match
-  # the outer screen edge for easy edge-reveal. The scrollbar stays on the left
-  # too, keeping all vertical controls together and leaving the right side clean.
+  # Keep the sidebar and scrollbar on the left, with DevTools on the right,
+  # so the browser's vertical controls stay together.
   "zen.tabs.vertical.right-side" = false;
   "theme.floating_history.position" = "left";
   "layout.scrollbar.side" = 3; # 3 = left
