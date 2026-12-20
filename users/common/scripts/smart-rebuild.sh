@@ -54,8 +54,43 @@ workflow_cmd="
   ) &
   sudo_keepalive_pid=\$!
 
-  nh os switch path:. --accept-flake-config -H $HOSTNAME
-  nh_status=\$?
+  # Retry transient fetch/substitute failures, matching the CI Xilo build
+  # script's retry behaviour. Do not use --fallback locally: retry the caches
+  # rather than silently building missing packages from source.
+  nh_log=\$(mktemp)
+  is_transient_network_failure() {
+    grep -Eiq \\
+      'HTTP (error|status code):?[[:space:]]*(408|425|429|500|502|503|504)|HTTP/[0-9.]+[[:space:]]+(408|425|429|500|502|503|504)|curl: \\((6|7|18|28|35|52|55|56|92)\\)|curl error code=(6|7|18|28|35|52|55|56|92)|HTTP error 200|failure when receiving data from the peer|API rate limit exceeded|temporary failure in name resolution|could not resolve host|name or service not known|connection timed out|operation timed out|connection reset by peer|network is unreachable|no route to host|connection refused|TLS handshake timeout|SSL connect error|unexpected EOF|unexpected end of file|premature EOF|stream error in the HTTP/2 framing layer|HTTP/2 stream [0-9]+ reset|INTERNAL_ERROR' \\
+      \"\$1\"
+  }
+
+  set -o pipefail
+  nh_status=1
+  build_attempts=5
+  for ((attempt = 1; attempt <= build_attempts; attempt++)); do
+    : > \"\$nh_log\"
+    echo \"Rebuild attempt \$attempt/\$build_attempts...\"
+    nh os switch path:. --accept-flake-config -H $HOSTNAME 2>&1 | tee \"\$nh_log\"
+    nh_status=\$?
+
+    if [[ \$nh_status -eq 0 ]]; then
+      break
+    fi
+    if ! is_transient_network_failure \"\$nh_log\"; then
+      echo \"Rebuild failed with no recognised transient network error; not retrying.\"
+      break
+    fi
+    if [[ \$attempt -eq \$build_attempts ]]; then
+      echo \"Rebuild failed after \$attempt attempts.\"
+      break
+    fi
+    delay=\$((15 * (2 ** (attempt - 1))))
+    (( delay > 120 )) && delay=120
+    echo \"Transient fetch/substitute failure (attempt \$attempt/\$build_attempts); retrying in \${delay}s...\"
+    sleep \"\$delay\"
+  done
+  rm -f \"\$nh_log\"
+
   kill \$sudo_keepalive_pid 2>/dev/null || true
   wait \$sudo_keepalive_pid 2>/dev/null || true
   exit \$nh_status
