@@ -67,7 +67,7 @@ My configuration also uses some other GitHub Actions located in [`.github/workfl
 - [`flake-checker.yml`](.github/workflows/flake-checker.yml): Runs weekly checks on `flake.lock` health.
 - [`nix-build.yml`](.github/workflows/nix-build.yml): Builds `lyra` and `fydetabduo` (including available light/dark specialisations) and uploads their closures, plus the Anki Seara addon, to Xilo.
 - [`nix-maid.yml`](.github/workflows/nix-maid.yml): Runs [`statix`](https://github.com/molybdenumsoftware/statix), [`deadnix`](https://github.com/astro/deadnix), and [`alejandra`](https://github.com/kamadorueda/alejandra) on pushes/PRs, automatically opening a PR with the changes.
-- [`update-lockfile.yml`](.github/workflows/update-lockfile.yml): Scheduled weekly run (Sundays at 00:00) that automatically updates `flake.lock` and opens an automated PR.
+- [`update-lockfile.yml`](.github/workflows/update-lockfile.yml): Scheduled weekly run (Sundays at 05:00 UTC) that automatically updates `flake.lock` and opens an automated PR. It then runs [`.github/scripts/config-audit.py`](.github/scripts/config-audit.py) to post an audit of every changed input on the PR and in the job summary, alongside an optional AI summary.
 - [`dependabot.yml`](.github/dependabot.yml): Make sure the GitHub Actions dependencies are up to date, weekly.
 
 ## Keyboard-centric workflow
@@ -200,7 +200,7 @@ The app toggle shortcuts will focus the application if already open, launch it i
 | `Mod + Shift + Y`       | Affinity suite                                                                                             |
 | `Mod + Shift + W`       | Toggle Wayscriber screen annotation overlay ([`wayscriber`](users/programs/misc/wayscriber.nix))           |
 | `Mod + Ctrl + W`        | Enter/leave Wayscriber light passthrough mode (click-through annotations)                                  |
-| `Mod + Alt + W`         | Toggle Wayscriber light-mode drawing (sticky; hold primary pen barrel button instead for push-to-draw)      |
+| `Mod + Alt + W`         | Toggle Wayscriber light-mode drawing (sticky; hold primary pen barrel button instead for push-to-draw)     |
 | `Print`                 | Open LumineCapture screenshot editor ([`lumine-capture`](users/programs/misc/lumine-capture.nix))          |
 | `Shift + Print`         | Full-screen screenshot, save + copy to clipboard ([LumineCapture](users/programs/misc/lumine-capture.nix)) |
 | `Ctrl + Print`          | Region OCR via LumineCapture, save + copy ([`lumine-capture`](users/programs/misc/lumine-capture.nix))     |
@@ -234,14 +234,14 @@ The app toggle shortcuts will focus the application if already open, launch it i
 
 Configured in [`pomodoro-wayle.sh`](users/common/scripts/pomodoro-wayle.sh) and the Wayle module in [`wayle-pomodoro-ci.nix`](users/programs/desktop-shell/wayle-pomodoro-ci.nix). The bar's 🍅 module also supports left-click (start / pause / resume), right-click (skip), and middle-click (reset). Focus rounds mute notifications; breaks and reset unmute them.
 
-| Keybinding               | Action                                                           |
-| :----------------------- | :--------------------------------------------------------------- |
-| `Mod + Ctrl + T`         | Start focus from idle, or pause / resume the timer               |
-| `Mod + Ctrl + Shift + P` | Pause the current focus or break timer                           |
-| `Mod + Ctrl + Shift + U` | Unpause the current focus or break timer                         |
-| `Mod + Ctrl + B`         | Go on a 5-minute break now                                       |
-| `Mod + Ctrl + Alt + S`   | Skip the current phase (focus to break, or end break early)      |
-| `Mod + Ctrl + Alt + R`   | Reset the session to idle and clear the round count              |
+| Keybinding               | Action                                                      |
+| :----------------------- | :---------------------------------------------------------- |
+| `Mod + Ctrl + T`         | Start focus from idle, or pause / resume the timer          |
+| `Mod + Ctrl + Shift + P` | Pause the current focus or break timer                      |
+| `Mod + Ctrl + Shift + U` | Unpause the current focus or break timer                    |
+| `Mod + Ctrl + B`         | Go on a 5-minute break now                                  |
+| `Mod + Ctrl + Alt + S`   | Skip the current phase (focus to break, or end break early) |
+| `Mod + Ctrl + Alt + R`   | Reset the session to idle and clear the round count         |
 
 </details>
 

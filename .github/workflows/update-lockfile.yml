@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      issues: write
       pull-requests: write
 
     steps:
@@ -28,6 +29,7 @@ jobs:
         uses: DeterminateSystems/determinate-nix-action@main
 
       - name: Update flake.lock
+        id: update
         uses: DeterminateSystems/update-flake-lock@main
         env:
           NIX_CONFIG: "access-tokens = github.com=${{ secrets.GH_PAT }}"
@@ -39,3 +41,15 @@ jobs:
             dependencies
             automated
           commit-msg: "chore(flake.lock): update"
+
+      - name: Audit updated inputs
+        if: steps.update.outputs.pull-request-number != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
+        run: python3 .github/scripts/config-audit.py --pr "${{ steps.update.outputs.pull-request-number }}"
