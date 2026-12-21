@@ -1,17 +1,26 @@
 #!/usr/bin/env python3
-"""Update stable GitHub release pins found in literal fetchFromGitHub blocks."""
+"""Update stable GitHub release pins found in literal fetchFromGitHub blocks.
 
+Proposed updates are audited with the shared config audit library before writing
+the PR report, step summary and optional PR comment.
+"""
+
+import argparse
 import json
 import os
 import re
 import subprocess
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import config_audit_lib as audit_lib
+
 ROOT = Path(__file__).resolve().parents[2]
 TAG = re.compile(r"^v?\d+\.\d+(?:\.\d+){0,2}$")
+SOURCE_AUDIT_MARKER = "<!-- nix-github-source-update-audit -->"
 FETCH = re.compile(r"\bfetchFromGitHub\s*\{")
 FIELDS = {
     k: re.compile(r"(?m)^[ \t]*" + k + r'[ \t]*=[ \t]*"([^"]+)"[ \t]*;')
@@ -318,8 +327,10 @@ def inspect(path, source, gh):
                 continue
             release = {
                 "tag_name": latest,
+                "name": "Default-branch commit",
                 "html_url": commit.get("html_url"),
-                "body": f"Default branch {commit['branch']} latest commit ({commit.get('date', '')}):\\n\\n{commit.get('message', '')}",
+                "published_at": commit.get("date", ""),
+                "body": f"Default branch {commit['branch']} latest commit ({commit.get('date', '')}):\n\n{commit.get('message', '')}",
             }
         else:
             if not TAG.fullmatch(current):
@@ -439,8 +450,93 @@ def apply(source, updates):
     return source
 
 
-def main():
+def source_release_entries(u):
+    release = u.get("release") or {}
+    tag = release.get("tag_name") or u["latest"]
+    name = release.get("name") or (
+        "Default-branch commit" if u["kind"] == "commit" else tag
+    )
+    return [
+        {
+            "tag": tag,
+            "name": name,
+            "url": release.get("html_url") or "",
+            "published_at": release.get("published_at") or "",
+            "body": (release.get("body") or "").strip(),
+        }
+    ]
+
+
+def build_source_analysis(api, u, repo_context, installed_extensions):
+    item = {
+        "name": f"{u['path']} ({u['owner']}/{u['repo']})",
+        "provider": "github",
+        "owner": u["owner"],
+        "repo": u["repo"],
+        "old_rev": u.get("old_ref") or u["current"],
+        "new_rev": u["latest"],
+        "added": False,
+        "removed": False,
+        "releases": source_release_entries(u),
+    }
+    try:
+        analysis = audit_lib.analyse_input(
+            api,
+            item,
+            repo_context=repo_context,
+            installed_extensions=installed_extensions,
+        )
+    except Exception as exc:  # noqa: BLE001 - keep the update report even if auditing fails
+        analysis = audit_lib.failed_analysis(item, exc)
+    for line in u.get("config") or []:
+        analysis["notes"].append(
+            "sourceRoot `config.json`: " + audit_lib.sanitize_inline_markdown(str(line))
+        )
+    return analysis
+
+
+def comment_on_pr(pr_number: int) -> int:
+    repo = os.environ.get("GITHUB_REPOSITORY")
+    report_path = os.environ.get("NIX_SOURCE_PR_BODY")
+    if not repo or not report_path:
+        print(
+            "GITHUB_REPOSITORY and NIX_SOURCE_PR_BODY are required for --comment-pr.",
+            file=sys.stderr,
+        )
+        return 1
+    path = Path(report_path)
+    if not path.is_file():
+        print(f"Saved audit report not found at {path}.", file=sys.stderr)
+        return 1
+    api = audit_lib.Api(os.environ.get("GITHUB_TOKEN", ""))
+    try:
+        audit_lib.post_or_update_pr_comment(
+            api,
+            repo,
+            pr_number,
+            audit_lib.truncate_for_comment(path.read_text(encoding="utf-8")),
+            marker=SOURCE_AUDIT_MARKER,
+        )
+    except audit_lib.HttpFailure as exc:
+        print(f"Failed to post PR comment: HTTP {exc.status}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--comment-pr",
+        type=int,
+        metavar="NUMBER",
+        help="Post or update the saved audit report on this PR number",
+    )
+    args = parser.parse_args()
+    if args.comment_pr is not None:
+        return comment_on_pr(args.comment_pr)
+
     gh = GitHub()
+    audit_api = audit_lib.Api(os.environ.get("GITHUB_TOKEN", ""))
     updates = []
     skipped = []
     tracked = subprocess.run(
@@ -461,68 +557,101 @@ def main():
             continue
         path.write_text(new)
         for u in found:
-            cfg = summarize(
-                gh.config(
-                    u["owner"],
-                    u["repo"],
-                    u["current"],
-                    u["source_root"],
-                    raw_ref=(u["kind"] == "commit"),
-                ),
-                gh.config(
-                    u["owner"],
-                    u["repo"],
-                    u["latest"],
-                    u["source_root"],
-                    raw_ref=(u["kind"] == "commit"),
-                ),
-            )
-            notes = (u["release"].get("body") or "").strip()
-            if len(notes) > 5000:
-                notes = notes[:5000].rstrip() + "\n\n(Release notes truncated.)"
+            old_ref = u["current"]
+            if u["kind"] == "commit":
+                old_ref = audit_lib.resolve_github_commit(
+                    audit_api, u["owner"], u["repo"], old_ref
+                )
+            config_lines = []
+            if u["source_root"]:
+                try:
+                    config_lines = summarize(
+                        gh.config(
+                            u["owner"],
+                            u["repo"],
+                            old_ref,
+                            u["source_root"],
+                            raw_ref=(u["kind"] == "commit"),
+                        ),
+                        gh.config(
+                            u["owner"],
+                            u["repo"],
+                            u["latest"],
+                            u["source_root"],
+                            raw_ref=(u["kind"] == "commit"),
+                        ),
+                    )
+                except Exception as exc:  # noqa: BLE001 - auditing is advisory
+                    config_lines = [
+                        f"Could not compare sourceRoot config.json: {type(exc).__name__}"
+                    ]
             updates.append(
                 {
                     **u,
-                    "path": path.relative_to(ROOT),
-                    "url": u["release"].get("html_url", ""),
-                    "config": cfg,
-                    "notes": notes or "No release notes provided.",
+                    "path": str(path.relative_to(ROOT)),
+                    "old_ref": old_ref,
+                    "config": config_lines,
                 }
             )
-    report = ["## Scheduled GitHub source update report", ""]
+
+    analyses = []
+    repo_context = {"keywords": [], "nix_texts": {}}
+    installed_extensions: set[str] = set()
     if updates:
-        report += ["### Proposed updates", ""]
-        for u in updates:
-            label = "default-branch commit" if u["kind"] == "commit" else "release"
-            report += [
-                f"#### {u['path']}: {u['owner']}/{u['repo']} {u['current']} -> {u['latest']} ({label})",
-                f"Release: {u['url']}",
-                "",
-                "Config changes",
-                *[f"- {x}" for x in u["config"]],
-                "",
-                "Release notes",
-                "",
-                u["notes"],
-                "",
-            ]
+        repo_context = audit_lib.scan_repo_context(ROOT)
+        installed_extensions = audit_lib.installed_vicinae_extensions(ROOT)
+    for u in updates:
+        analyses.append(
+            build_source_analysis(audit_api, u, repo_context, installed_extensions)
+        )
+    if analyses:
+        ai_summary, ai_note = audit_lib.generate_ai_summary(
+            analyses,
+            [],
+            repo_context,
+            audit_scope="a weekly pinned GitHub source update pull request",
+            item_noun="pinned source",
+            item_label="source",
+        )
     else:
-        report += [
-            "No newer stable releases or default-branch commits found for monitored GitHub sources.",
-            "",
-        ]
+        ai_summary, ai_note = None, None
+    extra_sections = []
     if skipped:
-        report += ["### Skipped pins", "", *[f"- {x}" for x in skipped], ""]
-    text = "\n".join(report).rstrip() + "\n"
+        extra_sections.append(
+            "### Skipped pins\n\n"
+            + "\n".join(
+                f"- {audit_lib.sanitize_inline_markdown(str(x))}" for x in skipped
+            )
+        )
+    text = audit_lib.render_report(
+        analyses,
+        [],
+        repo_context,
+        ai_summary,
+        ai_note,
+        marker=SOURCE_AUDIT_MARKER,
+        title="Pinned GitHub source update audit",
+        empty_message="No newer stable releases or default-branch commits found for monitored GitHub sources.",
+        extra_sections=extra_sections,
+    )
     if p := os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(p, "a", encoding="utf-8") as out:
-            out.write(text)
+        if len(text.encode("utf-8")) <= audit_lib.MAX_REPORT_FILE_BYTES:
+            with open(p, "a", encoding="utf-8") as out:
+                out.write(text)
+        else:
+            print(
+                "Report too large for job summary; see the PR body/comment.",
+                file=sys.stderr,
+            )
     if (p := os.environ.get("NIX_SOURCE_PR_BODY")) and updates:
-        Path(p).write_text(text, encoding="utf-8")
+        Path(p).write_text(
+            audit_lib.truncate_for_comment(text), encoding="utf-8"
+        )
     print(text)
     if updates:
         print(f"Found {len(updates)} GitHub source update(s).")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

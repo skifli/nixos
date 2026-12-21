@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
   pull-requests: write
 
 concurrency:
@@ -30,9 +31,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           NIX_SOURCE_PR_BODY: ${{ runner.temp }}/nix-source-update-pr.md
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_MODEL: ${{ vars.OPENROUTER_MODEL }}
         run: python3 .github/scripts/update-nix-github-sources.py
 
       - name: Create or update review PR
+        id: pr
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -52,13 +60,26 @@ jobs:
 
           existing_pr="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')"
           if [ -n "$existing_pr" ]; then
-            gh pr edit "$existing_pr" \
+            pr_number="$existing_pr"
+            gh pr edit "$pr_number" \
               --title "Update pinned GitHub sources" \
               --body-file "$RUNNER_TEMP/nix-source-update-pr.md"
           else
-            gh pr create \
+            pr_url="$(gh pr create \
               --base main \
               --head "$branch" \
               --title "Update pinned GitHub sources" \
-              --body-file "$RUNNER_TEMP/nix-source-update-pr.md"
+              --body-file "$RUNNER_TEMP/nix-source-update-pr.md")"
+            pr_number="${pr_url##*/}"
+            if ! [[ "$pr_number" =~ ^[0-9]+$ ]]; then
+              pr_number="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')"
+            fi
           fi
+          echo "number=$pr_number" >> "$GITHUB_OUTPUT"
+
+      - name: Post source audit report
+        if: steps.pr.outputs.number != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NIX_SOURCE_PR_BODY: ${{ runner.temp }}/nix-source-update-pr.md
+        run: python3 .github/scripts/update-nix-github-sources.py --comment-pr "${{ steps.pr.outputs.number }}"

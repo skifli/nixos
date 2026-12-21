@@ -68,6 +68,7 @@ My configuration also uses some other GitHub Actions located in [`.github/workfl
 - [`nix-build.yml`](.github/workflows/nix-build.yml): Builds `lyra` and `fydetabduo` (including available light/dark specialisations) and uploads their closures, plus the Anki Seara addon, to Xilo.
 - [`nix-maid.yml`](.github/workflows/nix-maid.yml): Runs [`statix`](https://github.com/molybdenumsoftware/statix), [`deadnix`](https://github.com/astro/deadnix), and [`alejandra`](https://github.com/kamadorueda/alejandra) on pushes/PRs, automatically opening a PR with the changes.
 - [`update-lockfile.yml`](.github/workflows/update-lockfile.yml): Scheduled weekly run (Sundays at 05:00 UTC) that automatically updates `flake.lock` and opens an automated PR. It then runs [`.github/scripts/config-audit.py`](.github/scripts/config-audit.py) to post an audit of every changed input on the PR and in the job summary, alongside an optional AI summary.
+- [`update-nix-sources.yml`](.github/workflows/update-nix-sources.yml): Scheduled weekly run (Sundays at 05:00 UTC) that checks pinned `fetchFromGitHub` sources and opens or updates an automated PR. It uses the shared audit library from [`.github/scripts/config_audit_lib.py`](.github/scripts/config_audit_lib.py).
 - [`dependabot.yml`](.github/dependabot.yml): Make sure the GitHub Actions dependencies are up to date, weekly.
 
 ## Keyboard-centric workflow
