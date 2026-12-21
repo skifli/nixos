@@ -14,6 +14,7 @@ let
 
   tinySubSeed = mkCustomExtension ./profile-default/hidden/extensions/tinysub-seed;
   focusGate = mkCustomExtension ./profile-default/hidden/extensions/focus-gate;
+  discordWidthFix = mkCustomExtension ./profile-default/hidden/extensions/discord-width-fix;
 
   mkAmoXpiUrl = amoSlug: "https://addons.mozilla.org/firefox/downloads/latest/${amoSlug}/latest.xpi";
 
@@ -69,6 +70,7 @@ let
   // {
     "${tinySubSeed.id}" = tinySubSeed.settings;
     "${focusGate.id}" = focusGate.settings;
+    "${discordWidthFix.id}" = discordWidthFix.settings;
   };
 in
 {
@@ -161,6 +163,10 @@ in
     "${tinySubSeed.id}" = {
     };
     "${focusGate.id}" = {
+    };
+
+    # discord-width-fix (custom) - content script only, no settings or storage
+    "${discordWidthFix.id}" = {
     };
   };
 }
