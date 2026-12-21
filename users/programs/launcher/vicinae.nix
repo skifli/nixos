@@ -239,6 +239,7 @@
 
       programs.vicinae = {
         enable = true;
+        enableChromeIntegration = false;
 
         systemd = {
           autoStart = true;
@@ -256,6 +257,7 @@
             it-tools
             kde-connect
             niri
+            niri-actions
             nix
             port-killer
             process-manager
@@ -276,12 +278,22 @@
           ];
 
           close_on_focus_loss = false;
-          pop_to_root_on_close = true;
+          pop_to_root_on_close = false;
+          pop_to_root_timeout = 30;
           pop_on_backspace = true;
-          escape_key_behavior = "";
-          search_files_in_root = true;
+          escape_key_behavior = "close_window";
+          search_files_in_root = false;
+          keybinding = "vim";
           # encrypt_sensitive_data = true; - Causing issues right now https://github.com/vicinaehq/vicinae/issues/1632
           encrypt_sensitive_data = false;
+
+          telemetry = {
+            system_info = false;
+          };
+
+          updates = {
+            show_notice = false;
+          };
 
           font = {
             rendering = "native";

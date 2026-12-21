@@ -278,6 +278,25 @@ in
         };
       }
       {
+        # Vicinae Settings: floating and centred like Zen Settings. Match only
+        # the standalone "Vicinae Settings" window, not the main launcher.
+        match._props = {
+          app-id._raw = ''r#"(?i)^vicinae$"#'';
+          title._raw = ''r#"(?i)^Vicinae Settings$"#'';
+        };
+        open-floating = true;
+        open-focused = true;
+        open-maximized = false;
+        clip-to-geometry = true;
+        geometry-corner-radius = 10;
+        default-column-width = {
+          proportion = 0.55;
+        };
+        default-window-height = {
+          proportion = 0.75;
+        };
+      }
+      {
         # Little Zen matches this rule at initial map (both the URL-bar-only
         # popup and the page-mode window start with a title ending in
         # "Little Zen"). Open page-mode bottom-right; the little-zen hook moves

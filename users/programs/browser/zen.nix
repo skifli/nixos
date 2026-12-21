@@ -58,6 +58,8 @@ in
         nativeMessagingHosts = [
           pkgs.firefoxpwa
           focusGateHost
+          # Vicinae browser-link; `enableFirefoxIntegration` only wires programs.firefox.
+          inputs.vicinae.packages.${pkgs.stdenv.hostPlatform.system}.default
         ];
 
         # Auto sets up mimes etc https://github.com/0xc000022070/zen-browser-flake/blob/42f41abcef13dc81c85407b57aa1fd1bde46e46c/hm-module/default-browser.nix#L33
