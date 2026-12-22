@@ -83,3 +83,11 @@ index abe3e41..acf8069 100644
 +        }
 +    });
 +}
+diff --git a/crates/wayle-i18n/locales/en-US/config/_notification_popup.ftl b/crates/wayle-i18n/locales/en-US/config/_notification_popup.ftl
+index f4d8d74..b95f3a0 100644
+--- a/crates/wayle-i18n/locales/en-US/config/_notification_popup.ftl
++++ b/crates/wayle-i18n/locales/en-US/config/_notification_popup.ftl
+@@ -7,0 +8,3 @@ settings-modules-notifications-blocklist = Blocklist
++settings-modules-notifications-dnd-allowlist = DND Allowlist
++    .description = Glob patterns for app names whose popups still show during Do Not Disturb
++
