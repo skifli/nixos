@@ -42,6 +42,7 @@ in
 lib.mkIf (hostVars.hostname != "fydetabduo") {
   nixpkgs.overlays = [
     (import ../../../overlays/wayle-systray-dedupe.nix)
+    (import ../../../overlays/wayle-dnd-allowlist.nix)
   ];
 
   environment.systemPackages = with pkgs; [
@@ -333,6 +334,7 @@ lib.mkIf (hostVars.hostname != "fydetabduo") {
             popup-close-behavior = "remove"; # Saves my probably autism ass of whenever I see the notification bar with even 01 and not just 00 as the number of unread notifications I HAVE to click to see what it is and get back down to 00 otherwise it irks me that there's possibly something unread :sob:. So this just helps for those kind of notifications.
             popup-max-visible = 10;
             popup-urgency-bar = "normal";
+            dnd-allowlist = userVars.dndAllowlist;
           };
           ram = {
             format = "{{ percent }}%+{{ swap_percent }}%";

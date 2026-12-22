@@ -330,6 +330,10 @@ in
 
   scroll-cooldown-ms = 80;
 
+  # App names whose notifications still pop up during Do Not Disturb.
+  # Safe Eyes uses "safeeyes" as its libnotify app name for pre-break warnings.
+  dndAllowlist = [ "safeeyes" ];
+
   zsh = {
     shellGlobalAliases = {
       G = "| grep";

@@ -1,0 +1,110 @@
+diff --git a/src/builder.rs b/src/builder.rs
+index 85f2c2e..dd52d65 100644
+--- a/src/builder.rs
++++ b/src/builder.rs
+@@ -35,6 +35,7 @@ pub struct NotificationServiceBuilder {
+     dnd: Property<bool>,
+     remove_expired: Property<bool>,
+     blocklist: Property<Vec<String>>,
++    dnd_allowlist: Property<Vec<String>>,
+     register_wayle_daemon: bool,
+ }
+ 
+@@ -45,6 +46,7 @@ impl Default for NotificationServiceBuilder {
+             dnd: Property::new(false),
+             remove_expired: Property::new(true),
+             blocklist: Property::new(vec![]),
++            dnd_allowlist: Property::new(vec![]),
+             register_wayle_daemon: false,
+         }
+     }
+@@ -87,6 +89,16 @@ impl NotificationServiceBuilder {
+         }
+     }
+ 
++    /// Sets glob patterns for app names whose popups bypass Do Not Disturb.
++    ///
++    /// Patterns support `*` and `?` wildcards.
++    pub fn dnd_allowlist(self, patterns: Property<Vec<String>>) -> Self {
++        Self {
++            dnd_allowlist: patterns,
++            ..self
++        }
++    }
++
+     /// Enables the Wayle D-Bus daemon for CLI control.
+     ///
+     /// When enabled, the service registers at `com.wayle.Notifications1`,
+@@ -153,6 +165,7 @@ impl NotificationServiceBuilder {
+             dnd: self.dnd,
+             remove_expired: self.remove_expired,
+             blocklist: self.blocklist,
++            dnd_allowlist: self.dnd_allowlist,
+             popup_timers,
+         });
+ 
+diff --git a/src/monitoring.rs b/src/monitoring.rs
+index 12775b6..15523a7 100644
+--- a/src/monitoring.rs
++++ b/src/monitoring.rs
+@@ -36,6 +36,7 @@ async fn handle_notifications(service: &NotificationService) -> Result<(), Error
+     let popup_list = service.popups.clone();
+     let popup_dur = service.popup_duration.clone();
+     let dnd = service.dnd.clone();
++    let dnd_allowlist = service.dnd_allowlist.clone();
+     let store = service.store.clone();
+     let cancellation_token = service.cancellation_token.clone();
+     let remove_expired = service.remove_expired.clone();
+@@ -65,6 +66,7 @@ async fn handle_notifications(service: &NotificationService) -> Result<(), Error
+                                 &popup_list,
+                                 &popup_dur,
+                                 dnd.clone(),
++                                dnd_allowlist.clone(),
+                                 &popup_timers,
+                             );
+                         }
+@@ -93,10 +95,18 @@ fn handle_popup_added(
+     popups: &Property<Vec<Arc<Notification>>>,
+     popup_duration: &Property<u32>,
+     dnd: Property<bool>,
++    dnd_allowlist: Property<Vec<String>>,
+     popup_timers: &Arc<PopupTimerManager>,
+ ) {
+     if dnd.get() {
+-        return;
++        let app_name = incoming_popup.app_name.get().unwrap_or_default();
++        let allowed = dnd_allowlist
++            .get()
++            .iter()
++            .any(|pattern| crate::glob::matches(pattern, &app_name));
++        if !allowed {
++            return;
++        }
+     }
+ 
+     let incoming_popup = Arc::new(incoming_popup.clone());
+diff --git a/src/service.rs b/src/service.rs
+index c316b58..dbff4fb 100644
+--- a/src/service.rs
++++ b/src/service.rs
+@@ -37,6 +37,8 @@ pub struct NotificationService {
+     pub remove_expired: Property<bool>,
+     /// Glob patterns for blocking notifications by app name.
+     pub blocklist: Property<Vec<String>>,
++    /// Glob patterns for app names whose popups bypass Do Not Disturb.
++    pub dnd_allowlist: Property<Vec<String>>,
+     #[debug(skip)]
+     pub(crate) popup_timers: Arc<PopupTimerManager>,
+ }
+@@ -94,6 +96,11 @@ impl NotificationService {
+         self.blocklist.set(patterns)
+     }
+ 
++    /// Replaces the DND allowlist patterns.
++    pub fn set_dnd_allowlist(&self, patterns: Vec<String>) {
++        self.dnd_allowlist.set(patterns)
++    }
++
+     /// Removes a popup from the visible list without affecting notification history.
+     ///
+     /// Cancels any running popup timer for this ID.
