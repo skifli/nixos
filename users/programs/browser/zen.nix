@@ -30,6 +30,13 @@ in
   # Breaks stuff now apparently - https://github.com/0xc000022070/zen-browser-flake#missing-configuration-after-update
   # environment.variables.MOZ_LEGACY_PROFILES = 1; # Workaround for https://github.com/0xc000022070/zen-browser-flake/issues/63;
 
+  nixpkgs.overlays = [
+    (import ../../../overlays/zen-skip-unloaded-on-close.nix {
+      inherit inputs;
+      system = pkgs.stdenv.hostPlatform.system;
+    })
+  ];
+
   home-manager = {
     sharedModules = [ inputs.zen-browser.homeModules.beta ];
 
@@ -68,6 +75,15 @@ in
 
         policies = import ./zen/policies.nix { inherit hostVars pkgs; };
         languagePacks = [ hostVars.locale-simple ];
+
+        # Overlay patches browser/omni.ja so closing the last loaded tab in a
+        # space does not wake an unloaded tab. Passing unwrappedPackage skips
+        # the module's own `.override` call, so mirror its policy and private
+        # desktop entry overrides here.
+        unwrappedPackage = pkgs.zen-beta-unwrapped.override {
+          inherit (config.programs.zen-browser) policies enablePrivateDesktopEntry;
+        };
+
         profiles.default = import ./zen/profile-default.nix {
           inherit hostVars inputs pkgs;
           profileConfig = config.programs.zen-browser.profiles.default;
