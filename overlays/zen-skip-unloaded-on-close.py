@@ -2,9 +2,10 @@
 """Make Zen skip unloaded tabs when choosing the next tab on close.
 
 Patches `getTabsToExclude` in modules/zen/ZenSpaceManager.mjs inside
-browser/omni.ja. The archive uses Mozilla's optimized layout (central
-directory first, local entries after the EOCD record), so entries are
-rewritten in place with updated sizes, CRCs and local header offsets.
+browser/omni.ja. Supports both standard ZIP layout and Mozilla's
+optimized layout (central directory first, local entries after the EOCD
+record), rewriting the archive in place with updated sizes, CRCs and
+local header offsets.
 """
 
 import os
@@ -60,10 +61,37 @@ NEW = b'''  getTabsToExclude(aTab) {
 
 
 def read_entries(data):
-    """Parse the central directory at offset 4 and the following EOCD."""
+    """Parse the central directory and its immediately following EOCD."""
+    pos = len(data)
+    eocd_pos = None
+    eocd = None
+    while True:
+        idx = data.rfind(EOCD_SIG, 0, pos)
+        if idx < 0:
+            raise ValueError("no EOCD record found")
+        if idx + 22 <= len(data):
+            fields = struct.unpack_from("<IHHHHIIH", data, idx)
+            if (
+                fields[1] == 0
+                and fields[2] == 0
+                and fields[3] == fields[4]
+                and fields[6] + fields[5] == idx
+            ):
+                eocd_pos = idx
+                eocd = fields
+                break
+        pos = idx
+
+    total = eocd[4]
+    cd_off = eocd[6]
+    if cd_off + eocd[5] != eocd_pos:
+        raise ValueError("unexpected EOCD values")
+
     entries = []
-    pos = 4
-    while data[pos : pos + 4] == CD_SIG:
+    pos = cd_off
+    for _ in range(total):
+        if data[pos : pos + 4] != CD_SIG:
+            raise ValueError("invalid central directory record")
         fields = struct.unpack_from(CD_STRUCT, data, pos)
         (
             _sig,
@@ -98,12 +126,9 @@ def read_entries(data):
         )
         pos += CD_SIZE + fnlen + extralen + comlen
 
-    if data[pos : pos + 4] != EOCD_SIG:
-        raise ValueError("central directory is not followed by an EOCD record")
-    eocd = struct.unpack_from("<IHHHHIIH", data, pos)
-    if eocd[4] != len(entries) or eocd[5] != pos - 4 or eocd[6] != 4:
-        raise ValueError("unexpected EOCD values for optimized omni.ja")
-    return entries
+    if pos != eocd_pos:
+        raise ValueError("central directory size does not match EOCD")
+    return entries, eocd_pos, eocd
 
 
 def local_entry(data, entry):
@@ -123,7 +148,7 @@ def local_entry(data, entry):
 
 def patch(path):
     data = open(path, "rb").read()
-    entries = read_entries(data)
+    entries, eocd_pos, eocd = read_entries(data)
     matches = [entry for entry in entries if entry["name"] == TARGET]
     if len(matches) != 1:
         raise ValueError(f"expected one {TARGET}, found {len(matches)}")
@@ -144,15 +169,28 @@ def patch(path):
 
     patched = bytearray(data[:data_start] + new_content + data[data_end:])
 
+    def shifted(pos):
+        return pos + delta if delta and pos >= data_end else pos
+
     # Update the patched entry's local header and central directory record.
     struct.pack_into("<III", patched, target["lho"] + 14, new_crc, new_size, new_size)
-    struct.pack_into("<III", patched, target["cd_pos"] + 16, new_crc, new_size, new_size)
+    struct.pack_into(
+        "<III", patched, shifted(target["cd_pos"]) + 16, new_crc, new_size, new_size
+    )
 
-    # Local entries after the patched data move by delta bytes.
+    # Local entries and the central directory after the patched data move by
+    # delta bytes (the latter in standard ZIP layout, where it follows data).
     if delta:
         for entry in entries:
-            if entry["lho"] >= data_end:
-                struct.pack_into("<I", patched, entry["cd_pos"] + 42, entry["lho"] + delta)
+            new_cd_pos = shifted(entry["cd_pos"])
+            new_lho = entry["lho"] + delta if entry["lho"] >= data_end else entry["lho"]
+            if new_lho != entry["lho"]:
+                struct.pack_into("<I", patched, new_cd_pos + 42, new_lho)
+
+        # In standard ZIP layout the central directory and EOCD move too, so
+        # update the EOCD's central directory offset.
+        new_cd_off = eocd[6] + delta if eocd[6] >= data_end else eocd[6]
+        struct.pack_into("<I", patched, shifted(eocd_pos) + 16, new_cd_off)
 
     os.chmod(path, os.stat(path).st_mode | stat.S_IWUSR)
     with open(path, "wb") as handle:
@@ -163,7 +201,7 @@ def patch(path):
 
 def verify(path, expected_content, expected_crc):
     data = open(path, "rb").read()
-    entries = read_entries(data)
+    entries, _eocd_pos, _eocd = read_entries(data)
     matches = [entry for entry in entries if entry["name"] == TARGET]
     if len(matches) != 1:
         raise ValueError("patched archive has wrong number of target entries")
