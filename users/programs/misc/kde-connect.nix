@@ -61,6 +61,7 @@ in
     systemd.user.services.kdeconnect-refresh = {
       Unit = {
         Description = "Refresh KDE Connect devices";
+        PartOf = [ "graphical-session.target" ];
         After = [ "kdeconnect.service" ];
         Requires = [ "kdeconnect.service" ];
       };
@@ -70,15 +71,23 @@ in
       };
     };
 
-    # Refresh timer
+    # Refresh timer. Tie the timer to the graphical session rather than
+    # default.target: an SSH login can start a user manager without a display,
+    # and the old timer then activated kdeconnectd there, where Qt aborted
+    # trying to connect to X/Wayland.
     systemd.user.timers.kdeconnect-refresh = {
+      Unit = {
+        Description = "Timer for refreshing KDE Connect devices";
+        PartOf = [ "graphical-session.target" ];
+        After = [ "graphical-session.target" ];
+      };
       Timer = {
-        OnBootSec = "1m";
+        OnActiveSec = "1m";
         OnUnitActiveSec = "1m";
         AccuracySec = "10s";
       };
       Install = {
-        WantedBy = [ "default.target" ];
+        WantedBy = [ "graphical-session.target" ];
       };
     };
   };
