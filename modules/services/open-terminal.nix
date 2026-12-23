@@ -222,17 +222,19 @@ let
   # network namespace at shutdown, which would mark the unit failed even though
   # the container stopped. Ignore only that cleanup status; real failures still
   # fail the unit.
-  podmanStopToleratingCleanupError = cidFile: lib.mkForce ''
-    if podman stop --ignore --cidfile=${cidFile}; then
-      :
-    else
-      status=$?
-      if [ "$status" -ne 125 ]; then
-        exit "$status"
+  podmanStopToleratingCleanupError =
+    cidFile:
+    lib.mkForce ''
+      if podman stop --ignore --cidfile=${cidFile}; then
+        :
+      else
+        status=$?
+        if [ "$status" -ne 125 ]; then
+          exit "$status"
+        fi
+        echo "podman stop returned 125 during shutdown cleanup; continuing" >&2
       fi
-      echo "podman stop returned 125 during shutdown cleanup; continuing" >&2
-    fi
-  '';
+    '';
 in
 {
   config = lib.mkIf (device != null) {
