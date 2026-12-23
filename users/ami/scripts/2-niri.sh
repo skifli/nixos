@@ -12,13 +12,18 @@ ensure_window_exists "dev.zed.Zed" "hmon-nea —" "zeditor /mnt/pifi-data/remote
 ensure_window_exists "dev.zed.Zed" "hmon —" "zeditor /mnt/pifi-data/remote-storage/hmon ~/Documents/hmon/src/main.c" "dev.zed.Zed" "hmon —"
 
 # Check if the process is already running to avoid duplicates
-if ! pgrep -f "zeditor-synctex.sh" > /dev/null; then
+if ! pgrep -f "zeditor-synctex.sh" > /dev/null && ! systemctl --user is-active --quiet zeditor-synctex.service; then
   notify-send -e -a niri -i "/home/${USER}/.local/share/misc/niri-icon.svg" -u low -t 2500 "NEA configuration" "Launching Zed SyncTeX daemon"
 
-  # 3>&- closes File Descriptor 3, stopping direnv from blocking
-  bash /mnt/pifi-data/remote-storage/hmon-nea/src/zeditor-synctex.sh </dev/null >/tmp/zeditor-synctex.log 2>&1 3>&- & # Redirects stdout to a log file not dev/null, but stdin is dev/null and closes FD 3 to avoid direnv blocking
-
-  disown
+  # Run as a transient user service instead of a background child of this
+  # scope: niri's app-niri-2-niri.sh-*.scope then tears down immediately, and
+  # the SyncTeX listener gets its own shutdown handling.
+  systemd-run --user --quiet --collect --unit=zeditor-synctex \
+    --description="Zed SyncTeX daemon" \
+    --property=StandardInput=null \
+    --property=StandardOutput=append:/tmp/zeditor-synctex.log \
+    --property=StandardError=append:/tmp/zeditor-synctex.log \
+    bash /mnt/pifi-data/remote-storage/hmon-nea/src/zeditor-synctex.sh
 fi
 
 notify-send -e -a niri -i "/home/${USER}/.local/share/misc/niri-icon.svg" -u low -t 2500 "NEA configuration" "Restoring window positions"
