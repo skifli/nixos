@@ -1,9 +1,18 @@
 {
+  config,
+  lib,
   pkgs,
   userVars,
   ...
 }:
 let
+  # modules-for-user.nix imports modules directly rather than letting the
+  # NixOS module system supply its usual `utils` argument, so load the
+  # helper explicitly for escapeSystemdPath.
+  utils = import "${pkgs.path}/nixos/lib/utils.nix" {
+    inherit config lib pkgs;
+  };
+
   nfsShares = userVars.networkMounts.nfsShares or [ ];
 
   mkNfsMount =
@@ -33,7 +42,6 @@ let
         "x-systemd.automount"
         "x-systemd.idle-timeout=600"
         "x-systemd.mount-timeout=30s"
-        "x-systemd.device-timeout=30s"
       ]
       ++ (share.options or [ ]);
     };
@@ -64,18 +72,19 @@ in
   services.rpcbind.enable = true; # Needed for NFS
   environment.systemPackages = with pkgs; [ nfs-utils ];
 
-  systemd.services.nfs-shutdown-umount = {
-    description = "Force unmount NFS filesystems before network shutdown";
-    wantedBy = [ "umount.target" ];
-    before = [ "umount.target" ];
-    unitConfig = {
-      DefaultDependencies = false;
-    };
-    serviceConfig = {
-      Type = "oneshot";
-      # -l is a lazy unmount, -a unmounts all, -t nfs limits to NFS types
-      ExecStart = "${pkgs.bash}/bin/bash -c '${pkgs.util-linux}/bin/umount -l -a -t nfs,nfs4 || true'";
-      TimeoutStartSec = "10s";
-    };
-  };
+  # Generated mount units in /run/systemd/generator can't be edited directly.
+  # LazyUnmount=yes detaches an NFS mount immediately on shutdown instead of
+  # waiting for the (possibly unreachable) server like a regular unmount.
+  systemd.units = builtins.listToAttrs (
+    map (share: {
+      name = "${utils.escapeSystemdPath share.mountPoint}.mount";
+      value = {
+        overrideStrategy = "asDropin";
+        text = ''
+          [Mount]
+          LazyUnmount=yes
+        '';
+      };
+    }) nfsShares
+  );
 }
