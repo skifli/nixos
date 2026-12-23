@@ -594,6 +594,12 @@
           };
         };
       };
+
+      # Vicinae's package unit uses KillMode=process, leaving its extension and
+      # file-indexer children in the cgroup after the main process stops. If a
+      # child is stuck in NFS I/O, user@.service waits its full 120s stop
+      # timeout for it. Stop the whole cgroup so cleanup does not stall.
+      systemd.user.services.vicinae.Service.KillMode = lib.mkForce "control-group";
     };
   };
 }
