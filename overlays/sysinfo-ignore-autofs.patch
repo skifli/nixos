@@ -1,0 +1,12 @@
+--- a/src/unix/linux/disk.rs
++++ b/src/unix/linux/disk.rs
+@@ -393,6 +393,9 @@
+                 "mqueue" // https://man7.org/linux/man-pages/man7/mq_overview.7.html
+                 => true,
+                 "tmpfs" => !cfg!(feature = "linux-tmpfs"),
++                // statvfs on an autofs mount point triggers the automount, which
++                // can block on an unreachable NFS server.
++                "autofs" => true,
+                 // calling statvfs on a mounted CIFS or NFS may hang, when they are mounted with option: hard
+                 "cifs" | "nfs" | "nfs4" => !cfg!(feature = "linux-netdevs"),
+                 _ => false,

@@ -1,0 +1,25 @@
+--- a/src/polling/disk.rs
++++ b/src/polling/disk.rs
+@@ -14,7 +14,7 @@
+     poll_interval: Duration,
+ ) {
+     tokio::spawn(async move {
+-        let mut sysinfo_disks = Disks::new_with_refreshed_list();
++        let mut sysinfo_disks: Option<Disks> = None;
+         let mut ticker = interval(poll_interval);
+ 
+         loop {
+@@ -33,9 +33,11 @@
+                 continue;
+             }
+ 
+-            sysinfo_disks.refresh(false);
++            let disks_state =
++                sysinfo_disks.get_or_insert_with(Disks::new_with_refreshed_list);
++            disks_state.refresh(false);
+ 
+-            let data: Vec<DiskData> = sysinfo_disks
++            let data: Vec<DiskData> = disks_state
+                 .iter()
+                 .map(|disk| {
+                     let total = disk.total_space();

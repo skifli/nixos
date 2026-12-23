@@ -43,6 +43,7 @@ lib.mkIf (hostVars.hostname != "fydetabduo") {
   nixpkgs.overlays = [
     (import ../../../overlays/wayle-systray-dedupe.nix)
     (import ../../../overlays/wayle-dnd-allowlist.nix)
+    (import ../../../overlays/wayle-sysinfo-lazy-disks.nix)
   ];
 
   environment.systemPackages = with pkgs; [
