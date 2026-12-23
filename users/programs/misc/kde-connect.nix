@@ -18,6 +18,7 @@ in
 {
   nixpkgs.overlays = [
     (import ../../../overlays/kdeconnect-clipboard-file-uri.nix)
+    (import ../../../overlays/kdeconnect-sendnotifications-thread.nix)
   ];
 
   home-manager.users.${userVars.username} = { lib, ... }: {
