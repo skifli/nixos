@@ -170,8 +170,18 @@ in
       USER_UID=$(id -u "${userVars.username}")
 
       if [ -d "/run/user/$USER_UID" ]; then
-        run env XDG_RUNTIME_DIR="/run/user/$USER_UID" \
-          ${pkgs.systemd}/bin/systemctl --user restart auto-theme-check.service
+        SWITCH_LOCK="/run/user/$USER_UID/nixos-theme-switch.lock"
+        # A theme switch activates a new system configuration and runs this
+        # activation itself. Restarting auto-theme-check then would kill the
+        # service cgroup that contains the in-progress root switch. Leave it
+        # running until the switch finishes; the next normal activation will
+        # restart it as usual.
+        if ${pkgs.util-linux}/bin/flock -n "$SWITCH_LOCK" true; then
+          run env XDG_RUNTIME_DIR="/run/user/$USER_UID" \
+            ${pkgs.systemd}/bin/systemctl --user restart auto-theme-check.service
+        else
+          echo "Theme switch in progress; leaving auto-theme-check.service running."
+        fi
       fi
     '';
 

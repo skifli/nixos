@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+current_theme() {
+    if [[ "$(readlink -f /run/current-system)" == *"-light-"* ]]; then
+        printf 'light\n'
+    else
+        printf 'dark\n'
+    fi
+}
+
 TARGET="${1:-}"
 
 if [ -z "$TARGET" ]; then
-    if [[ "$(readlink -f /run/current-system)" == *"-light-"* ]]; then
+    if [ "$(current_theme)" = "light" ]; then
         TARGET="dark"
     else
         TARGET="light"
@@ -38,22 +46,78 @@ esac
 # Marker written by a manual theme switch. auto-theme-check leaves the manual
 # choice alone while it exists and removes it at the next solar transition.
 RUN_UID=$(id -u)
-OVERRIDE_MARKER="${XDG_RUNTIME_DIR:-/run/user/$RUN_UID}/nixos-theme-manual-override"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$RUN_UID}"
+OVERRIDE_MARKER="$RUNTIME_DIR/nixos-theme-manual-override"
+SWITCH_LOCK="$RUNTIME_DIR/nixos-theme-switch.lock"
 AUTO_SWITCH="${THEME_SWITCH_AUTO:-0}"
+SYSTEMCTL="/run/current-system/sw/bin/systemctl"
+FLOCK_BIN="/run/current-system/sw/bin/flock"
+SYSTEMD_INHIBIT="/run/current-system/sw/bin/systemd-inhibit"
+
+shutdown_in_progress() {
+    local system_state user_state
+    system_state="$("$SYSTEMCTL" is-system-running 2>/dev/null || true)"
+    user_state="$("$SYSTEMCTL" --user is-system-running 2>/dev/null || true)"
+    [[ "$system_state" == "stopping" || "$system_state" == "offline" || "$user_state" == "stopping" || "$user_state" == "offline" ]]
+}
 
 if [ -x "$SWITCH_BIN" ]; then
+    # Never start a configuration switch once shutdown has begun.
+    if shutdown_in_progress; then
+        echo "Shutdown is in progress; skipping theme switch to $TARGET." >&2
+        exit 0
+    fi
+
     if [ "$AUTO_SWITCH" != "1" ]; then
-        # Record the override before switching so auto-theme-check cannot race
-        # in and switch it back while the switch is in progress.
+        # Record the override before waiting for the lock so a waiting
+        # automatic switch cannot switch straight back after this completes.
         printf '%s\n' "$TARGET" > "$OVERRIDE_MARKER" 2>/dev/null || true
     fi
 
-    # Note: Changed from 'switch' to 'test' to not add to history to save a buncha clutter
-    if ! sudo "$SWITCH_BIN" test; then
+    # Serialise switches. The lock is held for the whole switch and refresh so
+    # two manual presses or a manual + automatic switch cannot overlap.
+    exec 9>"$SWITCH_LOCK"
+    if ! "$FLOCK_BIN" -w 60 9; then
+        echo "Timed out waiting for another theme switch to finish." >&2
+        if [ "$AUTO_SWITCH" != "1" ]; then
+            rm -f "$OVERRIDE_MARKER" 2>/dev/null || true
+            notify-send -e -a "nixOS" -i "/home/${USER}/.local/share/misc/nix-snowflake-rainbow.svg" -u normal -t 5000 "Theme Switcher" "Failed to switch to $TARGET mode" || true
+        fi
+        exit 1
+    fi
+
+    # Shutdown may have started while waiting for another switch to finish.
+    if shutdown_in_progress; then
+        echo "Shutdown is in progress; skipping theme switch to $TARGET." >&2
         if [ "$AUTO_SWITCH" != "1" ]; then
             rm -f "$OVERRIDE_MARKER" 2>/dev/null || true
         fi
-        notify-send -e -a "nixOS" -i "/home/${USER}/.local/share/misc/nix-snowflake-rainbow.svg" -u normal -t 5000 "Theme Switcher" "Failed to switch to $TARGET mode"
+        exit 0
+    fi
+
+    # A manual switch or marker may have appeared while waiting for the lock.
+    if [ "$AUTO_SWITCH" = "1" ] && [ -e "$OVERRIDE_MARKER" ]; then
+        echo "Manual theme override active; skipping automatic switch to $TARGET."
+        exit 0
+    fi
+
+    if [ "$(current_theme)" = "$TARGET" ]; then
+        echo "Already in $TARGET mode."
+        exit 0
+    fi
+
+    # Note: Changed from 'switch' to 'test' to not add to history to save a buncha clutter
+    # Hold a logind delay inhibitor while switching so a shutdown requested
+    # mid-activation waits instead of racing switch-to-configuration. The logind
+    # InhibitDelayMaxSec setting in hosts/common/default.nix is long enough for
+    # a cold activation to finish.
+    if ! "$SYSTEMD_INHIBIT" --no-ask-password --what=shutdown --mode=delay \
+        --who="nixOS theme switcher" --why="Switching to $TARGET mode" \
+        sudo "$SWITCH_BIN" test; then
+        if [ "$AUTO_SWITCH" != "1" ]; then
+            rm -f "$OVERRIDE_MARKER" 2>/dev/null || true
+        fi
+        notify-send -e -a "nixOS" -i "/home/${USER}/.local/share/misc/nix-snowflake-rainbow.svg" -u normal -t 5000 "Theme Switcher" "Failed to switch to $TARGET mode" || true
         exit 1
     fi
 

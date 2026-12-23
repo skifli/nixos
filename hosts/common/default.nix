@@ -82,6 +82,13 @@ in
         // commonHostVars.sessionVariables;
     }
 
+    # Theme switches activate a system generation while the session is live.
+    # Let their logind delay inhibitor hold off shutdown long enough for a slow
+    # activation to finish (fydetabduo cold activation has taken about 14s).
+    {
+      services.logind.settings.Login.InhibitDelayMaxSec = "30s";
+    }
+
     # Temporary workaround for Lix issue #577: an interrupted client can leave a
     # per-connection nix-daemon child deadlocked while it holds store-path locks.
     # Lix's unit sets KillMode=process, so a daemon restart would leave that child
