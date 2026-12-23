@@ -245,6 +245,8 @@ in
             RestartSec = 3;
             TimeoutStopSec = "30s";
             KillSignal = "SIGINT";
+            # Python exits 1 when interrupted by SIGINT during shutdown.
+            SuccessExitStatus = "1";
             Environment = [
               "PATH=${
                 pkgs.lib.makeBinPath [
@@ -327,6 +329,8 @@ in
       ExecStart = "${pkgs.socat}/bin/socat TCP-LISTEN:5600,fork,reuseaddr,bind=127.0.0.1 TCP:pifi:5600";
       Restart = "always";
       RestartSec = "5s";
+      # socat exits 143 when SIGTERM ends the forwarder at shutdown.
+      SuccessExitStatus = "143";
 
       DynamicUser = true;
       CapabilityBoundingSet = "";
