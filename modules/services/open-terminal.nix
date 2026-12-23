@@ -217,6 +217,22 @@ let
     echo "Tailscale address ${tailscaleAddress} did not become available" >&2
     exit 1
   '';
+  # The upstream OCI module generates ExecStop from preStop. Podman can return
+  # 125 from `podman stop` when tearing down an already-stopping container's
+  # network namespace at shutdown, which would mark the unit failed even though
+  # the container stopped. Ignore only that cleanup status; real failures still
+  # fail the unit.
+  podmanStopToleratingCleanupError = cidFile: lib.mkForce ''
+    if podman stop --ignore --cidfile=${cidFile}; then
+      :
+    else
+      status=$?
+      if [ "$status" -ne 125 ]; then
+        exit "$status"
+      fi
+      echo "podman stop returned 125 during shutdown cleanup; continuing" >&2
+    fi
+  '';
 in
 {
   config = lib.mkIf (device != null) {
@@ -349,18 +365,26 @@ in
         "podman-open-terminal.service"
         "open-terminal-host-ssh-secrets.service"
       ];
+      # The container process exits 143 after ExecStop at shutdown.
+      serviceConfig.SuccessExitStatus = "143";
+      preStop = podmanStopToleratingCleanupError "/run/open-terminal-host-ssh/ctr-id";
     };
 
     systemd.services.podman-open-terminal = {
       requires = [ "tailscaled.service" ];
       after = [ "tailscaled.service" ];
-      serviceConfig.ExecStartPre = lib.mkBefore [
-        "+${prepareOpenTerminal}"
-        "+${prepareGitCredentials}"
-        "+${prepareWorkspace}"
-        "+${prepareOpenTerminalImage}"
-        "+${waitForTailscale}"
-      ];
+      preStop = podmanStopToleratingCleanupError "/run/open-terminal/ctr-id";
+      serviceConfig = {
+        # The container process exits 143 after ExecStop at shutdown.
+        SuccessExitStatus = "143";
+        ExecStartPre = lib.mkBefore [
+          "+${prepareOpenTerminal}"
+          "+${prepareGitCredentials}"
+          "+${prepareWorkspace}"
+          "+${prepareOpenTerminalImage}"
+          "+${waitForTailscale}"
+        ];
+      };
     };
   };
 }
