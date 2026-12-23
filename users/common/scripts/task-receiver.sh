@@ -41,18 +41,14 @@ mkdir -p "$QUEUE_DIR" "$LOGS_DIR"
 notify-send -e -a "Task receiver" -i "$HOME/.local/share/misc/nix-snowflake-rainbow.svg" -u low -t 2500 "Task receiver started" "Listening for tasks..." || true
 echo "Listening for queued tasks..."
 
-LAST_NFS_CHECK=$SECONDS
-
 while true; do
-    # Check at most every 30s. Without this, a dead server makes every loop
-    # iteration block on NFS RPCs and can leave this daemon stuck for hours.
-    if (( SECONDS - LAST_NFS_CHECK >= 30 )); then
-        LAST_NFS_CHECK=$SECONDS
-        if ! nfs_reachable; then
-            echo "NFS server $NFS_HOST unreachable; pausing task receiver..."
-            sleep 10
-            continue
-        fi
+    # Probe before every NFS access. Without this, a dead server makes the
+    # glob/read below block on NFS RPCs and can leave this daemon stuck in
+    # uninterruptible sleep for hours.
+    if ! nfs_reachable; then
+        echo "NFS server $NFS_HOST unreachable; pausing task receiver..."
+        sleep 10
+        continue
     fi
 
     shopt -s nullglob
