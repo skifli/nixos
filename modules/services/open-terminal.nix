@@ -285,11 +285,6 @@ in
         "--init"
         "--security-opt=no-new-privileges:true"
       ]
-      ++ lib.optionals (hostname == "fydetabduo") [
-        # Fyde's kernel has no POSIX mqueue support. Replace Podman's default
-        # /dev/mqueue mount with an inert device while keeping IPC private.
-        "--mount=type=bind,source=/dev/null,target=/dev/mqueue"
-      ]
       ++
         lib.optionals
           (builtins.elem hostname [
@@ -329,7 +324,6 @@ in
       extraOptions = [
         "--init"
         "--security-opt=no-new-privileges:true"
-        "--mount=type=bind,source=/dev/null,target=/dev/mqueue"
       ]
       ++ lib.optionals (hostname == "lyra") [ "--ip=10.88.0.3" ]
       ++ lib.optionals (hostname == "fydetabduo") [ "--ip=10.88.0.4" ];
