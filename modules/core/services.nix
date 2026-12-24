@@ -1,6 +1,5 @@
 {
   lib,
-  options,
   pkgs,
   commonHostVars,
   ...
@@ -60,17 +59,6 @@ in
         scheduler = "scx_bpfland"; # https://github.com/sched-ext/scx/blob/main/scheds/rust/README.md
       };
     */
-  }
-  // lib.optionalAttrs (options ? services.scx-loader) {
-    # NixOS 26.11 replaced services.scx with services.scx-loader.
-    scx-loader = {
-      enable = true;
-      config.default_sched = "scx_rustland";
-    };
-  }
-  // lib.optionalAttrs (!(options ? services.scx-loader)) {
-    # CachyOS sched-ext (pre-26.11 module): defaults to scx_rustland.
-    scx.enable = true;
   };
 
   # Weekly hosts blocklist refresh.

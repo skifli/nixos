@@ -180,7 +180,7 @@ let
   wayscriberLightProject = pkgs.writeText "wayscriber_light.csproj" ''
     <Project Sdk="Microsoft.NET.Sdk">
       <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
         <AssemblyName>wayscriber_light</AssemblyName>
@@ -201,7 +201,7 @@ let
     dontUnpack = true;
     dontConfigureNuget = true;
     dontStrip = true;
-    nativeBuildInputs = [ pkgs.dotnet-sdk_8 ];
+    nativeBuildInputs = [ pkgs.dotnet-sdk_10 ];
     buildPhase = ''
       runHook preBuild
       cp ${wayscriberLightSource} WayscriberLightBinding.cs
