@@ -66,8 +66,10 @@ in
       enableZshIntegration = userVars.programs.terminal-shell == "zsh";
       settings = {
         "background-blur" = true;
-        # mkForce because the Stylix Ghostty target sets `opacity.terminal`.
-        "background-opacity" = lib.mkForce 0.85;
+        # Applies opacity to cells with an explicit background colour. Helix's
+        # Stylix theme omits its background, so this does not double-stack
+        # alpha there, while other TUIs still become translucent.
+        "background-opacity-cells" = true;
         "shell-integration-features" = "ssh-env,ssh-terminfo";
 
         desktop-notifications = true;

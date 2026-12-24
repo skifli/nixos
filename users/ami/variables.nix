@@ -52,7 +52,7 @@ let
       };
       open-floating = false;
       # Niri applies window opacity to the break itself, not SafeEyes settings.
-      opacity = 0.85;
+      opacity = common.opacity;
     }) hostVars.orderedOutputs
   ) (lib.filter (app: app ? breakWindowTitlePrefix) protectedCloseApps);
 in

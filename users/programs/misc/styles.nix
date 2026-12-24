@@ -301,6 +301,10 @@ in
 
       # DAY THEME CONFIGURATION OUTSIDE THE SPECIALISATIONS RESUME
       enable = true;
+      # Keep terminals and terminal UIs translucent. Stylix uses this for
+      # Ghostty's opacity and to strip themed backgrounds (e.g., Helix) rather
+      # than stacking alpha on top of Ghostty's window opacity.
+      opacity.terminal = userVars.opacity;
       # The base system is the light specialisation. Without an explicit
       # polarity Stylix reports "either" and its GTK icon integration falls
       # back to the dark icon set even though the light icons are configured.

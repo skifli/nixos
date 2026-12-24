@@ -82,6 +82,10 @@
           permissions = "autoaccept";
           new_location = "launch";
         };
+        theme = {
+          name = "system";
+          mode = "system";
+        };
         tabs = {
           mode = "on";
           layout = "horizontal";

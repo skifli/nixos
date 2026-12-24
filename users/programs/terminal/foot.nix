@@ -14,6 +14,14 @@
       settings = {
         main = { };
 
+        # Foot requests background blur from the compositor when translucent.
+        "colors-light" = {
+          blur = "yes";
+        };
+        "colors-dark" = {
+          blur = "yes";
+        };
+
         cursor = {
           style = "beam";
           blink = "yes";

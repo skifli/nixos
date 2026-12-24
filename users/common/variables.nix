@@ -345,6 +345,9 @@ in
     "lenovo-a2016a40"
   ];
 
+  # Shared translucency for terminal backgrounds/terminal UIs and Niri windows.
+  opacity = 0.85;
+
   stylixTargetsWhitelist = with programs; [
     "helix"
     "zed"
