@@ -16,6 +16,7 @@ _: rec {
     ../../modules/core/audio.nix
     ../../modules/core/bluetooth.nix
     # boot.nix not imported — fyde-nix handles boot for fydetabduo
+    ../../modules/core/boot-common.nix
     ../../modules/core/btrfs.nix
     ../../modules/core/fonts.nix
     ../../modules/core/locale.nix

@@ -18,6 +18,9 @@ in
   hardware.enableRedistributableFirmware = true;
 
   nix = {
+    # Automatically prune build logs older than 30 days.
+    buildLogRetention = "30d";
+
     /*
          Disable as it is now handled by nh down below
       # Automatic garbage collection weekly
@@ -76,6 +79,7 @@ in
   # `path:` is needed prepended before programs.nh.flake and system.autoUpgrade.flake otherwise they shalt error on git submodules - error: getting status of '/nix/store/x-source/users/programs/browser/zen/profile-default/hidden/space-routing.nix'
 
   programs = {
+    fuse.enable = true; # Provide fusermount3 and /etc/fuse.conf (opt-in in 26.11)
     nh = {
       enable = true;
       flake = "path:/home/${primaryUser}/nixos"; # Assumes config in /home/${primaryUser}/nixos

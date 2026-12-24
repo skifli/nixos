@@ -7,7 +7,6 @@
         support32Bit = true;
       }; # Run an ALSA compatibility layer
 
-      jack.enable = true; # Run a JACK compatibility layer
       pulse.enable = true; # Run a PulseAudio-compatible daemon
       wireplumber.enable = true; # Session manager
     };

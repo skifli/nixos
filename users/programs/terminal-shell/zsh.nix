@@ -59,7 +59,7 @@ in
         enable = true;
         enableZshIntegration = true;
 
-        ignoreCase = true;
+        environment.CARAPACE_MATCH = true;
       };
 
       eza = {
@@ -74,6 +74,8 @@ in
       fzf = {
         enable = true;
         enableZshIntegration = true;
+        # Atuin owns Ctrl-R; stop fzf from claiming the same binding.
+        historyWidget.command = "";
       };
 
       vivid = {

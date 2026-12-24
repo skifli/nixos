@@ -7,20 +7,26 @@
 }:
 let
   sshDevices = lib.filterAttrs (_: device: device.sshUser != null) commonHostVars.tailscaleDevices;
-  sshHosts = lib.concatStringsSep "\n" (
-    lib.mapAttrsToList (host: device: ''
-      Host ${host}
-        HostName ${device.address}
-        User ${device.sshUser}
-        HostKeyAlias ${host}
-    '') sshDevices
-  );
 in
 {
-  programs.ssh.extraConfig = ''
-    VisualHostKey yes
-    ${sshHosts}
-  '';
+  programs.ssh = {
+    extraConfig = ''
+      VisualHostKey yes
+    '';
+
+    # One Host block per Tailscale device, ordered alphabetically by name.
+    hosts = lib.listToAttrs (
+      lib.imap1 (index: host: {
+        name = host;
+        value = {
+          order = index * 10;
+          HostName = sshDevices.${host}.address;
+          User = sshDevices.${host}.sshUser;
+          HostKeyAlias = host;
+        };
+      }) (builtins.attrNames sshDevices)
+    );
+  };
 
   # Services to start
   services = {

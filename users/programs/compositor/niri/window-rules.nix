@@ -62,12 +62,6 @@ protectedCloseRules
       };
       color = "rgba(0, 0, 0, 0.18)";
     };
-    border = {
-      on = [ ];
-      width = 1;
-      active-color = "rgba(255, 255, 255, 0.08)";
-      inactive-color = "rgba(255, 255, 255, 0.03)";
-    };
 
     # Rounded
     clip-to-geometry = true;

@@ -15,6 +15,7 @@
     nixd # Nix language server
 
     coreutils # Some Unix CLI utilities
+    ncurses # Provides tic for compiling terminfo entries
     btop # Monitoring of system resources
     iotop # Monitoring of IO
     android-tools # Provides adb/fastboot (ensure adb available system-wide)

@@ -63,9 +63,13 @@ in
   home-manager.users.${userVars.username} = {
     programs.ghostty = {
       enable = true;
-      # TODO: Future, https://ghostty.org/docs/features/ssh - alias ssh to "ghostty +ssh --".
       enableZshIntegration = userVars.programs.terminal-shell == "zsh";
       settings = {
+        "background-blur" = true;
+        # mkForce because the Stylix Ghostty target sets `opacity.terminal`.
+        "background-opacity" = lib.mkForce 0.85;
+        "shell-integration-features" = "ssh-env,ssh-terminfo";
+
         desktop-notifications = true;
         notify-on-command-finish = "unfocused";
         notify-on-command-finish-action = "bell,notify";

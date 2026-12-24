@@ -14,11 +14,6 @@ in
 {
   _module.args = { inherit hostname; };
 
-  # See overlays/regreet.nix for why this is an overlay.
-  nixpkgs.overlays = [
-    (import ../../overlays/regreet.nix { inherit inputs; })
-  ];
-
   # Allow the fixed netcheck command without a password; its UDP probes use
   # the direct outbound rule in the sing-box TUN configuration.
   security.sudo.extraRules = [
@@ -67,7 +62,7 @@ in
   # Skip the username/session picker and sign in as the last used account and
   # session. fyde-nix seeds both in /var/lib/regreet/state.toml, but ReGreet
   # still shows the selection screen unless this is set.
-  programs.regreet.settings.skip_selection = true;
+  services.displayManager.regreet.settings.skip_selection = true;
 
   hardware.fydetabduo = {
     enable = true;

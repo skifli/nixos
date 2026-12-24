@@ -39,6 +39,7 @@
     # Host specific modules
     ../../modules/core/audio.nix
     ../../modules/core/bluetooth.nix
+    ../../modules/core/boot-common.nix
     ../../modules/core/boot.nix
     ../../modules/core/btrfs.nix
     ../../modules/core/chaotic.nix
