@@ -348,6 +348,36 @@ in
   # Shared translucency for terminal backgrounds/terminal UIs and Niri windows.
   opacity = 0.85;
 
+  # Wait for the settings portal to publish GTK's base font before Wayle starts.
+  # GTK's base font (the portal's org.gnome.desktop.interface font-name) sets
+  # the root rem size Wayle's CSS is built on; Wayle's general.font-sans only
+  # changes the widget font family, not this size basis. Without this wait, a
+  # portal start race leaves GTK4 on its 11pt fallback instead of the configured
+  # size, making every Wayle rem-based size drift.
+  wayleWaitForSettingsPortal = pkgs.writeShellScript "wayle-wait-for-settings-portal" ''
+    set -u
+
+    expected=${lib.escapeShellArg "${commonHostVars.fonts.sansSerif.name} ${toString commonHostVars.fonts.sizes.applications}"}
+    gdbus=${lib.getExe' pkgs.glib "gdbus"}
+    grep=${lib.getExe' pkgs.gnugrep "grep"}
+    sleep=${lib.getExe' pkgs.coreutils "sleep"}
+    timeout=${lib.getExe' pkgs.coreutils "timeout"}
+
+    for _ in {1..30}; do
+      if "$timeout" 0.25 "$gdbus" call --session \
+          --dest org.freedesktop.portal.Desktop \
+          --object-path /org/freedesktop/portal/desktop \
+          --method org.freedesktop.portal.Settings.Read \
+          org.gnome.desktop.interface font-name 2>/dev/null \
+          | "$grep" -Fq -- "$expected"; then
+        exit 0
+      fi
+      "$sleep" 0.1
+    done
+
+    echo "wayle: settings portal did not report GTK font '$expected'; starting anyway" >&2
+  '';
+
   stylixTargetsWhitelist = with programs; [
     "helix"
     "zed"

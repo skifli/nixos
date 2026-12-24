@@ -8,6 +8,23 @@
   ...
 }:
 let
+  # Mirrors fyde-nix's wayle-wait-socket; kept here because ExecStartPre below
+  # has to replace it wholesale (see comment there).
+  waitForWaylandSocket = pkgs.writeShellScript "wayle-wait-socket" ''
+    socket="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/''${WAYLAND_DISPLAY:-wayland-0}"
+    for _ in $(seq 1 200); do
+      if [ -S "$socket" ]; then
+        # Socket file exists; give the compositor a bit to start
+        # listening before wayle connects.
+        sleep 0.2
+        exit 0
+      fi
+      sleep 0.1
+    done
+    echo "wayle: wayland socket $socket not available after 20s" >&2
+    exit 1
+  '';
+
   shell-preload = pkgs.writeShellScript "shell-preload" ''
     set -u
     zsh_bin="$1"
@@ -152,6 +169,15 @@ in
         ];
       };
     };
+
+    # Delay Wayle's start until the Wayland socket exists and the settings
+    # portal is serving GTK font settings, replacing fyde-nix's socket-only
+    # ExecStartPre (its scalar definition cannot merge with a list here).
+    # Ordering After= the portal would recreate a graphical-session cycle.
+    systemd.user.services.wayle.Service.ExecStartPre = lib.mkForce [
+      "${waitForWaylandSocket}"
+      "${userVars.wayleWaitForSettingsPortal}"
+    ];
 
     # Bag mode pauses all idle handling (including lock and display blanking),
     # not only system suspend. It restores the prior auto-rotation state when
