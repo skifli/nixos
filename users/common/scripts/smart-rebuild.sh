@@ -5,9 +5,14 @@ TERMINAL="${TERMINAL:-ghostty}"
 SHELL_BIN="$SHELL"
 HOSTNAME="$(hostname)"
 POST_ACTION="shell"
+REBUILD_ACTION="switch"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    -b|--boot)
+      REBUILD_ACTION="boot"
+      shift
+      ;;
     -r|--reboot)
       POST_ACTION="reboot"
       shift
@@ -33,7 +38,7 @@ done
 notify-send -e -a nixOS \
   -i "$HOME/.local/share/misc/nix-snowflake-rainbow.svg" \
   -u low -t 3500 \
-  'nixOS Rebuild' 'Initing nixOS-rebuild switch'
+  'nixOS Rebuild' "Initing nixOS-rebuild ${REBUILD_ACTION}"
 
 rebuild_log=$(mktemp)
 workflow_script=$(mktemp)
@@ -72,7 +77,7 @@ workflow_cmd="
   for ((attempt = 1; attempt <= build_attempts; attempt++)); do
     nh_log_offset=\$(stat -c %s \"\$nh_log_file\" 2>/dev/null || echo 0)
     echo \"Rebuild attempt \$attempt/\$build_attempts...\"
-    nh os switch path:. --accept-flake-config -H $HOSTNAME
+    nh os ${REBUILD_ACTION} path:. --accept-flake-config -H $HOSTNAME
     nh_status=\$?
 
     if [[ \$nh_status -eq 0 ]]; then
@@ -116,7 +121,7 @@ wrapper_cmd="
     end_time=\$(date +%s.%N)
     duration=\$(echo \"scale=2; \$end_time - \$start_time\" | bc)
     log_date=\$(date '+%Y-%m-%d %H:%M:%S')
-    echo \"[\$log_date] [$HOSTNAME] switch execution time: \$duration seconds\" >> '$HOME/Documents/custom-scripts/nixos_rebuild.log'
+    echo \"[\$log_date] [$HOSTNAME] ${REBUILD_ACTION} execution time: \$duration seconds\" >> '$HOME/Documents/custom-scripts/nixos_rebuild.log'
 
     notify-send -e -a nixOS \\
       -i \"\$HOME/.local/share/misc/nix-snowflake-rainbow.svg\" \\

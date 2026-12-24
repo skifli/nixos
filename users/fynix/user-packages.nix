@@ -49,6 +49,8 @@ in
       # We use custom one cus Niri mhm
       wallpaper.engine-enabled = lib.mkForce false;
 
+      bar.scale = lib.mkForce 0.75;
+
       modules.niri-workspaces = {
         min-workspace-count = 9;
         hide-trailing-empty = false;
