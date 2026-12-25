@@ -31,7 +31,7 @@ in
   containersForce = true; # Delete containers not declared in ./hidden/containers.nix
 
   pinsForce = true;
-  pinsForceAction = "demote"; # Keep undeclared pins as normal tabs
+  pinsForceAction = "remove"; # Delete undeclared pinned or essential tabs from the session.
 
   spacesForce = true; # Delete spaces not declared in ./hidden/spaces.nix
 
