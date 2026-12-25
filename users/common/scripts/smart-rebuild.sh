@@ -76,7 +76,11 @@ workflow_cmd="
   # it dump repeated trace boxes instead of redrawing them in place.
   nh_log_file='$rebuild_log'
   is_transient_network_failure() {
-    tail -c +\$((\$1 + 1)) \"\$nh_log_file\" 2>/dev/null | grep -Eiq \\
+    # Lix colourises tokens in internal-JSON messages (for example the status
+    # code inside \"HTTP error 502\"), so strip ANSI CSI sequences before matching.
+    tail -c +\$((\$1 + 1)) \"\$nh_log_file\" 2>/dev/null |
+      sed -E \$'s/\\x1b\\[[0-9;?]*[A-Za-z]//g' |
+      grep -Eiq \\
       'HTTP (error|status code):?[[:space:]]*(408|425|429|500|502|503|504|52[0-9]|530)|HTTP/[0-9.]+[[:space:]]+(408|425|429|500|502|503|504|52[0-9]|530)|curl: \\((6|7|18|28|35|52|55|56|92)\\)|curl error code=(6|7|18|28|35|52|55|56|92)|HTTP error 200|failure when receiving data from the peer|API rate limit exceeded|temporary failure in name resolution|could not resolve host|name or service not known|connection timed out|operation timed out|connection reset by peer|network is unreachable|no route to host|connection refused|TLS handshake timeout|SSL connect error|unexpected EOF|unexpected end of file|premature EOF|stream error in the HTTP/2 framing layer|HTTP/2 stream [0-9]+ reset|INTERNAL_ERROR'
   }
 
