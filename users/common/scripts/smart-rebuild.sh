@@ -35,10 +35,10 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-NH_REBUILD_COMMAND="nh os ${REBUILD_ACTION} path:. --accept-flake-config -H $HOSTNAME"
+NH_REBUILD_COMMAND="nh os ${REBUILD_ACTION} path:. --diff full --accept-flake-config -H $HOSTNAME"
 CHECK_BASE_BOOT_AFTER_SWITCH=false
 if [[ "$REBUILD_ACTION" == "boot" ]]; then
-  NH_REBUILD_COMMAND="nh os boot path:. --no-specialisation --accept-flake-config -H $HOSTNAME"
+  NH_REBUILD_COMMAND="nh os boot path:. --no-specialisation --diff full --accept-flake-config -H $HOSTNAME"
 elif [[ "$REBUILD_ACTION" == "switch" ]]; then
   CHECK_BASE_BOOT_AFTER_SWITCH=true
 fi
@@ -94,7 +94,7 @@ workflow_cmd="
     if [[ \$nh_status -eq 0 && ${CHECK_BASE_BOOT_AFTER_SWITCH} == true && \"\$(readlink -f /run/current-system)\" != \"\$(readlink -f /nix/var/nix/profiles/system)\" ]]; then
       # A switch from dark keeps dark active; reset only Limine's default to
       # the light base system without activating it.
-      nh os boot path:. --no-specialisation --accept-flake-config -H $HOSTNAME
+      nh os boot path:. --no-specialisation --diff full --accept-flake-config -H $HOSTNAME
       nh_status=\$?
     fi
 
