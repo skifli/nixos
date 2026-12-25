@@ -346,7 +346,12 @@ in
   ];
 
   # Shared translucency for terminal backgrounds/terminal UIs and Niri windows.
-  opacity = 0.85;
+  # The light theme needs a lower alpha because its white background looks much
+  # more opaque than the dark theme's near-black background at the same value.
+  opacity = {
+    light = 0.7;
+    dark = 0.85;
+  };
 
   # Wait for the settings portal to publish GTK's base font before Wayle starts.
   # GTK's base font (the portal's org.gnome.desktop.interface font-name) sets

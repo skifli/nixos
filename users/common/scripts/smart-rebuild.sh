@@ -35,6 +35,14 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+NH_REBUILD_COMMAND="nh os ${REBUILD_ACTION} path:. --accept-flake-config -H $HOSTNAME"
+CHECK_BASE_BOOT_AFTER_SWITCH=false
+if [[ "$REBUILD_ACTION" == "boot" ]]; then
+  NH_REBUILD_COMMAND="nh os boot path:. --no-specialisation --accept-flake-config -H $HOSTNAME"
+elif [[ "$REBUILD_ACTION" == "switch" ]]; then
+  CHECK_BASE_BOOT_AFTER_SWITCH=true
+fi
+
 notify-send -e -a nixOS \
   -i "$HOME/.local/share/misc/nix-snowflake-rainbow.svg" \
   -u low -t 3500 \
@@ -77,8 +85,14 @@ workflow_cmd="
   for ((attempt = 1; attempt <= build_attempts; attempt++)); do
     nh_log_offset=\$(stat -c %s \"\$nh_log_file\" 2>/dev/null || echo 0)
     echo \"Rebuild attempt \$attempt/\$build_attempts...\"
-    nh os ${REBUILD_ACTION} path:. --accept-flake-config -H $HOSTNAME
+    ${NH_REBUILD_COMMAND}
     nh_status=\$?
+    if [[ \$nh_status -eq 0 && ${CHECK_BASE_BOOT_AFTER_SWITCH} == true && \"\$(readlink -f /run/current-system)\" != \"\$(readlink -f /nix/var/nix/profiles/system)\" ]]; then
+      # A switch from dark keeps dark active; reset only Limine's default to
+      # the light base system without activating it.
+      nh os boot path:. --no-specialisation --accept-flake-config -H $HOSTNAME
+      nh_status=\$?
+    fi
 
     if [[ \$nh_status -eq 0 ]]; then
       break

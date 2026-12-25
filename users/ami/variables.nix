@@ -51,8 +51,9 @@ let
         proportion = 1.0;
       };
       open-floating = false;
-      # Niri applies window opacity to the break itself, not SafeEyes settings.
-      inherit (common) opacity;
+      # SafeEyes breaks always have a black background, so use the dark opacity
+      # (the same value dark terminals use) even in light mode.
+      opacity = common.opacity.dark;
     }) hostVars.orderedOutputs
   ) (lib.filter (app: app ? breakWindowTitlePrefix) protectedCloseApps);
 in

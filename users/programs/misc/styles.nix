@@ -304,7 +304,7 @@ in
       # Keep terminals and terminal UIs translucent. Stylix uses this for
       # Ghostty's opacity and to strip themed backgrounds (e.g., Helix) rather
       # than stacking alpha on top of Ghostty's window opacity.
-      opacity.terminal = userVars.opacity;
+      opacity.terminal = lib.mkDefault userVars.opacity.light;
       # The base system is the light specialisation. Without an explicit
       # polarity Stylix reports "either" and its GTK icon integration falls
       # back to the dark icon set even though the light icons are configured.
@@ -385,6 +385,7 @@ in
 
           stylix = {
             polarity = lib.mkForce "dark";
+            opacity.terminal = userVars.opacity.dark;
             base16Scheme = "${pkgs.base16-schemes}/share/themes/${commonHostVars.theme.dark}.yaml";
             cursor.name = commonHostVars.cursor.dark.name;
           };

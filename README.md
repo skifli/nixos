@@ -288,20 +288,22 @@ Configured in [`users/programs/terminal-shell/zsh/initContent.sh`](users/program
 
 I use `nh` nearly all the time instead of raw `nixos-rebuild` commands:
 
-| Alias   | Command(s)                                     | Usage                                                  |
-| :------ | :--------------------------------------------- | :----------------------------------------------------- |
-| `nsw`   | `nh os switch`                                 | Normal switch for daily config changes                 |
-| `nup`   | `nh os switch --update`                        | Updates all flake inputs and switches at once          |
-| `ntest` | `nh os test`                                   | Temporary switch (back to previous on reboot)          |
-| `nboot` | `nh os boot`                                   | Build and set as default for the next boot only        |
-| `ndry`  | `nh os switch --dry`                           | Dry run with inbuilt nvd package diff                  |
-| `nask`  | `nh os switch --ask`                           | Shows visual package diff and prompts before switching |
-| `nvm`   | `nh os build-vm`                               | QEMU sandbox build to test bigger changes              |
-| `nfc`   | `nix flake check --no-build`                   | Tests the flake syntax without building                |
-| `ncl`   | `nh clean all --keep 5`                        | Garbage collects old generations while keeping 5 safe  |
-| `znsw`  | `z nixos && git pull && nh os switch`          | Syncs repo changes and switches                        |
-| `znup`  | `z nixos && git pull && nh os switch -u`       | Syncs repo changes, updates flake inputs, and switches |
-| `gfu`   | `git commit -m 'feat(flake.lock): update' ...` | Commit and push for updated lockfiles                  |
+`nsw`, `nup`, `nask`, `znsw` and `znup` call the `nh_switch` Zsh helper. It runs `nh os switch` against the active theme so the running specialisation is kept, then resets Limine's default to the light base system with a boot-only install (`--no-specialisation`) if a dark specialisation is active. `nboot` always installs only the light base system for the next boot, without activating it.
+
+| Alias   | Command(s)                                      | Usage                                                  |
+| :------ | :---------------------------------------------- | :----------------------------------------------------- |
+| `nsw`   | `nh_switch` (`nh os switch` + light boot reset) | Normal switch for daily config changes                 |
+| `nup`   | `nh_switch --update`                            | Updates all flake inputs and switches at once          |
+| `ntest` | `nh os test`                                    | Temporary switch (back to previous on reboot)          |
+| `nboot` | `nh os boot --no-specialisation`                | Build and set the light base as default for next boot  |
+| `ndry`  | `nh os switch --dry`                            | Dry run with inbuilt nvd package diff                  |
+| `nask`  | `nh_switch --ask`                               | Shows visual package diff and prompts before switching |
+| `nvm`   | `nh os build-vm`                                | QEMU sandbox build to test bigger changes              |
+| `nfc`   | `nix flake check --no-build`                    | Tests the flake syntax without building                |
+| `ncl`   | `nh clean all --keep 5`                         | Garbage collects old generations while keeping 5 safe  |
+| `znsw`  | `z nixos && git pull && nh_switch`              | Syncs repo changes and switches                        |
+| `znup`  | `z nixos && git pull && nh_switch --update`     | Syncs repo changes, updates flake inputs, and switches |
+| `gfu`   | `git commit -m 'feat(flake.lock): update' ...`  | Commit and push for updated lockfiles                  |
 
 </details>
 

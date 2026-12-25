@@ -49,6 +49,22 @@ safe_reboot() {
 alias reboot="safe_reboot reboot"
 alias shutdown="safe_reboot shutdown"
 
+# Switch while keeping the active theme running, then reset Limine's default to
+# the light base system without activating it.
+nh_switch() {
+  local nh_status
+  nh os switch path:. --accept-flake-config -H "$HOST" "$@"
+  nh_status=$?
+  if (( nh_status != 0 )); then
+    return $nh_status
+  fi
+  if [[ "$(readlink -f /run/current-system)" != "$(readlink -f /nix/var/nix/profiles/system)" ]]; then
+    # A switch from dark keeps dark active; set only the boot default back to
+    # the light base system.
+    nh os boot path:. --no-specialisation --accept-flake-config -H "$HOST"
+  fi
+}
+
 # Allow the fixed netcheck command without a password; its UDP probes use
 # the direct outbound rule in the sing-box TUN configuration.
 tailscale() {

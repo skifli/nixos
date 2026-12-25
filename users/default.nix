@@ -107,14 +107,14 @@ in
         shellAliases = {
           # Essentials
           sup = "sudo -E";
-          nsw = "nh os switch path:. --accept-flake-config -H ${hostVars.hostname}";
-          nup = "nh os switch path:. --update --accept-flake-config -H ${hostVars.hostname}"; # Updates flake inputs & switches
+          nsw = "nh_switch"; # Switches active theme; sets Limine back to light base
+          nup = "nh_switch --update"; # Updates flake inputs & switches
 
           # Testing & Verification
           ntest = "nh os test path:. --accept-flake-config -H ${hostVars.hostname}"; # Apply temporary (resets on reboot)
-          nboot = "nh os boot path:. --accept-flake-config -H ${hostVars.hostname}"; # Apply to next boot only
+          nboot = "nh os boot path:. --no-specialisation --accept-flake-config -H ${hostVars.hostname}"; # Install light base for next boot only
           ndry = "nh os switch path:. --dry --accept-flake-config -H ${hostVars.hostname}"; # Dry run (shows nvd diff automatically)
-          nask = "nh os switch path:. --ask --accept-flake-config -H ${hostVars.hostname}"; # Shows diff & prompts before switching
+          nask = "nh_switch --ask"; # Shows diff & prompts before switching
           nvm = "nh os build-vm path:. --accept-flake-config -H ${hostVars.hostname}"; # Build & run in VM
 
           nfc = "nix flake check path:. --no-build";
@@ -125,8 +125,8 @@ in
           # Git & Sync Workflows
           # Sync submodules/git pull, then switch
           zngu = "z nixos; git pull && git submodule update --init --recursive && git log --oneline ORIG_HEAD..HEAD";
-          znsw = "z nixos; git pull && git submodule update --init --recursive && nh os switch path:. --accept-flake-config -H ${hostVars.hostname}";
-          znup = "z nixos; git pull && git submodule update --init --recursive && nh os switch path:. --update --accept-flake-config -H ${hostVars.hostname}";
+          znsw = "z nixos; git pull && git submodule update --init --recursive && nh_switch";
+          znup = "z nixos; git pull && git submodule update --init --recursive && nh_switch --update";
 
           gfu = "git add . && git commit -m 'feat(flake.lock): update' && git pull && git push";
         }
