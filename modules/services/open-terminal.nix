@@ -255,6 +255,8 @@ in
     virtualisation.oci-containers.backend = "podman";
     networking.firewall.interfaces.tailscale0.allowedTCPPorts = lib.mkIf hostSshEnabled [ 8001 ];
     virtualisation.oci-containers.containers.open-terminal = {
+      # Started by a timer so container startup does not hold up boot targets.
+      autoStart = false;
       image = "local/open-terminal:${openTerminalImageTag}";
       ports = [ "${tailscaleAddress}:8000:8000" ];
       environment = {
@@ -299,6 +301,8 @@ in
     };
 
     virtualisation.oci-containers.containers.open-terminal-host-ssh = lib.mkIf hostSshEnabled {
+      # Started by a timer so container startup does not hold up boot targets.
+      autoStart = false;
       image = "local/open-terminal:${openTerminalImageTag}";
       ports = [ "${tailscaleAddress}:8001:8000" ];
       environment = {
@@ -327,6 +331,24 @@ in
       ]
       ++ lib.optionals (hostname == "lyra") [ "--ip=10.88.0.3" ]
       ++ lib.optionals (hostname == "fydetabduo") [ "--ip=10.88.0.4" ];
+    };
+
+    systemd.timers.podman-open-terminal = {
+      description = "Start Open Terminal shortly after boot";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "15s";
+        Unit = "podman-open-terminal.service";
+      };
+    };
+
+    systemd.timers.podman-open-terminal-host-ssh = lib.mkIf hostSshEnabled {
+      description = "Start Open Terminal host SSH shortly after boot";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "20s";
+        Unit = "podman-open-terminal-host-ssh.service";
+      };
     };
 
     systemd.services.open-terminal-host-ssh-secrets = lib.mkIf hostSshEnabled {
