@@ -5,7 +5,14 @@ TMP_IMG=$(mktemp --suffix=.png)
 trap 'rm -f "$TMP_IMG"' EXIT
 
 if wl-paste -t image/png > "$TMP_IMG" 2>/dev/null; then
-    swayimg --size=image "$TMP_IMG"
+    swayimg -e '
+      swayimg.viewer.on_image_change(function()
+        local image = swayimg.viewer.get_image()
+        if image then
+          swayimg.set_window_size(image.width, image.height)
+        end
+      end)
+    ' "$TMP_IMG"
 else
     RAW_URI=$(wl-paste -t text/uri-list 2>/dev/null | sed 's/\r$//' | sed 's#^file://##' || true)
 
@@ -13,7 +20,7 @@ else
         URI=$(printf '%b' "${RAW_URI//%/\\x}")
 
         if [ -f "$URI" ]; then
-            swayimg --scale=fit "$URI"
+            swayimg -e 'swayimg.viewer.default_scale = "fit"' "$URI"
             exit 0
         fi
     fi
