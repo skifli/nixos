@@ -20,8 +20,10 @@
   # Ghost Tabs is implemented locally in userChrome.nix (not in the Sine store).
 ]
 # sine.enable installs the Sine engine and its autoconfig loader.
-# sine.mods is fetched at activation, so mods refresh on `home-manager switch`
-# rather than by Sine's own updater, which is disabled for managed mods.
+# sine.mods is fetched by a post-login user timer, so mods refresh after
+# graphical login rather than by Sine's own updater, which is disabled for
+# managed mods. Run `systemctl --user start zen-sine-mods-update.service` to
+# refresh them during the same session.
 #
 # A mod ID missing from the Sine store falls back to the vanilla Zen theme
 # store. If neither responds, the installed copy is kept and a warning printed.

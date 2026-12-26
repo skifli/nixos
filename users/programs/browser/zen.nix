@@ -41,6 +41,8 @@ in
     sharedModules = [ inputs.zen-browser.homeModules.beta ];
 
     users.${userVars.username} = { config, ... }: {
+      imports = [ ./zen/activation-timing.nix ];
+
       home.packages = with pkgs; [
         kdePackages.kdialog
         speechd
