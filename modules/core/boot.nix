@@ -87,6 +87,10 @@ in
       "aarch64-linux"
     ];
 
+    # Start the binfmt_misc mount explicitly when systemd-binfmt starts instead
+    # of waiting for the first access to trigger the automount.
+    systemd.services.systemd-binfmt.wants = [ "proc-sys-fs-binfmt_misc.mount" ];
+
     # Use high-performance CachyOS Kernel (BORE Scheduler + Thin LTO)
     kernelPackages = pkgs.linuxPackages_cachyos;
 
