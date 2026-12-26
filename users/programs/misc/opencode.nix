@@ -81,6 +81,10 @@
           thinking = "show";
           permissions = "autoaccept";
           new_location = "launch";
+          image_preview = true;
+        };
+        prompt = {
+          image_preview = true;
         };
         theme = {
           name = "system";
