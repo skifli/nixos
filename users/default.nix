@@ -286,7 +286,13 @@ in
 
   # Required to prevent the GNOME portal backend from timing out on startup
   services.dbus.packages = [ pkgs.gsettings-desktop-schemas ];
+  # xdg-desktop-portal launches desktop entries by bare Exec name, but its
+  # user service only receives systemd.defaultPath. Add the user and system
+  # profile bins so configured apps (Dolphin, Zen, Anki, etc.) resolve.
   systemd.user.services."xdg-desktop-portal" = {
+    path = map (username: "/etc/profiles/per-user/${username}") hostVars.enabledUsers ++ [
+      "/run/current-system/sw"
+    ];
     after = [
       "xdg-desktop-portal-gnome.service"
       "plasma-xdg-desktop-portal-kde.service"
