@@ -16,6 +16,25 @@
           pkgs.python3Packages.croniter
           pkgs.python3Packages.pywayland
         ]; # Depending on the nixpkgs channel version overriding by just dependencies may not propagate so do both
+        postPatch = (oldAttrs.postPatch or "") + ''
+          # pywayland 0.4.19 exposes protocol classes directly from the
+          # protocol.wayland package, not from per-interface submodules.
+          substituteInPlace safeeyes/plugins/smartpause/ext_idle_notify.py \
+            --replace-fail \
+              'from pywayland.protocol.wayland.wl_seat import WlSeat' \
+              'from pywayland.protocol.wayland import WlSeat'
+
+          # Niri sizes break windows through its window rules and the focus
+          # guard. A runtime fullscreen request makes Niri interpolate the
+          # window alpha towards 1.0, overriding the configured break opacity.
+          substituteInPlace safeeyes/ui/break_screen.py \
+            --replace-fail \
+              '            window.fullscreen_on_monitor(monitor)' \
+              '            # Niri uses its own rules and focus guard to size break windows;
+            # requesting fullscreen here would override their opacity.
+            if "niri" not in os.environ.get("XDG_CURRENT_DESKTOP", "").lower():
+                window.fullscreen_on_monitor(monitor)'
+        '';
       }))
     ];
 
