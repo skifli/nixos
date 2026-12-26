@@ -121,6 +121,17 @@ let
     }''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     exec '${lfcaPython}/bin/python3' -OOt '${lfcaScriptPatched}' "$@"
   '';
+
+  # KDE service cache refresh. This fixes missing/incorrect desktop integration
+  # after rebuilds (for example default app handlers in Dolphin). Run it from a
+  # post-login user timer instead of Home Manager activation so it doesn't block
+  # boot waiting for kbuildsycoca6.
+  refreshKDECache = pkgs.writeShellScript "refresh-kde-cache" ''
+    KBUILD="${pkgs.kdePackages.kservice}/bin/kbuildsycoca6"
+    if [ -x "$KBUILD" ]; then
+      "$KBUILD" >/tmp/kbuildsycoca6.log 2>&1 || true
+    fi
+  '';
 in
 {
   /*
@@ -165,16 +176,6 @@ in
             source = "${adaptionUI}/lib/libconverter_addon_adaption_ui.so";
           };
         };
-
-        # KDE service cache refresh.
-        # This fixes missing/incorrect desktop integration after rebuilds
-        # (for example default app handlers in Dolphin).
-        activation.refreshKDECache = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-          KBUILD="${pkgs.kdePackages.kservice}/bin/kbuildsycoca6"
-          if [ -x "$KBUILD" ]; then
-            "$KBUILD" >/tmp/kbuildsycoca6.log 2>&1 || true
-          fi
-        '';
 
         # The addon wants to write its config at runtime; home.file would make
         # it a read-only store symlink (the script logs EROFS, though it
@@ -258,6 +259,33 @@ in
         "application/x-rar" = [ "org.kde.ark.desktop" ];
         "application/x-tar" = [ "org.kde.ark.desktop" ];
         # "application/x-gnome-saved-search" = [ "dolphin.desktop" ];
+      };
+
+      systemd.user.services.refresh-kde-cache = {
+        Unit = {
+          Description = "Refresh KDE service cache";
+          PartOf = [ "graphical-session.target" ];
+          After = [ "graphical-session.target" ];
+        };
+        Service = {
+          Type = "oneshot";
+          ExecStart = "${refreshKDECache}";
+        };
+      };
+
+      # Tie the timer to the graphical session so it runs after login rather
+      # than blocking boot, and does not start from an SSH-only user manager.
+      systemd.user.timers.refresh-kde-cache = {
+        Unit = {
+          Description = "Timer for refreshing KDE service cache";
+          PartOf = [ "graphical-session.target" ];
+          After = [ "graphical-session.target" ];
+        };
+        Timer = {
+          OnActiveSec = "10s";
+          AccuracySec = "5s";
+        };
+        Install.WantedBy = [ "graphical-session.target" ];
       };
     };
 }
