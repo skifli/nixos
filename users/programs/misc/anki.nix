@@ -147,6 +147,13 @@ let
       gui_hooks.profile_did_open.append(_refresh_theme)
     '';
   });
+
+  # Transparent main window/webviews; Niri's Anki window rule supplies blur.
+  anki-niri-blur = pkgs.anki-utils.buildAnkiAddon (_finalAttrs: {
+    pname = "anki-niri-blur";
+    version = "1.0";
+    src = ./anki-niri-blur;
+  });
 in
 {
   nixpkgs.overlays = [
@@ -163,6 +170,12 @@ in
       addons = with pkgs; [
         inputs.anki-seara.packages."x86_64-linux".default # I :3 you https://github.com/rodrada/seara
         theme-refresh
+        (anki-niri-blur.withConfig {
+          config = {
+            light_theme.opacity = userVars.opacity.light;
+            dark_theme.opacity = userVars.opacity.dark;
+          };
+        })
         (ankiAddons.anki-mcp-server.withConfig {
           config = {
             http_enabled = true;
