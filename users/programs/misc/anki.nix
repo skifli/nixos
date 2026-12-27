@@ -99,12 +99,12 @@ let
 
   memory-forest = pkgs.anki-utils.buildAnkiAddon (finalAttrs: {
     pname = "memory-forest";
-    version = "v1.9.0";
+    version = "v1.10.0";
     src = pkgs.fetchFromGitHub {
       owner = "baraklevy20";
       repo = "memory-forest";
       rev = finalAttrs.version;
-      hash = "sha256-ELOneQnmVCI1zX9ymc1VZGPIaS0RucNGyJndyCpmtZA=";
+      hash = "sha256-cTL1GERB6lf9vkWTt4cgoUROqQX3Ey8vR11eGwHfLic=";
     };
     sourceRoot = "${finalAttrs.src.name}";
   });
