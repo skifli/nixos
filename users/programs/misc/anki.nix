@@ -194,6 +194,69 @@ let
     version = "1.0";
     src = ./anki-niri-blur;
   });
+
+  # Home Manager's Anki module replaces pm.save with a no-op and symlinks
+  # prefs21.db into the read-only store. FSRS Helper's Anki-RWKV campaign keeps
+  # its reminder/consent state in that profile dict, so persist those keys in a
+  # writable sidecar. The name sorts before fsrs4anki-helper, ensuring the
+  # state is restored before the campaign checks whether to prompt.
+  anki-campaign-state = pkgs.anki-utils.buildAnkiAddon (_finalAttrs: {
+    pname = "anki-campaign-state";
+    version = "1.0";
+    src = pkgs.writeTextDir "__init__.py" ''
+      import json
+      from pathlib import Path
+
+      from aqt import gui_hooks, mw
+
+      PREFIX = "donationCampaign"
+      PATH = Path(mw.pm.base) / "campaign-state.json"
+
+
+      def _read() -> dict:
+          try:
+              data = json.loads(PATH.read_text(encoding="utf-8"))
+          except (OSError, ValueError):
+              return {}
+          return data if isinstance(data, dict) else {}
+
+
+      def _save() -> None:
+          profile = mw.pm.profile
+          name = mw.pm.name
+          if profile is None or not name:
+              return
+          state = {key: value for key, value in profile.items() if key.startswith(PREFIX)}
+          data = _read()
+          data[name] = state
+          try:
+              PATH.write_text(json.dumps(data), encoding="utf-8")
+          except (OSError, TypeError, ValueError):
+              pass
+
+
+      def _on_open() -> None:
+          profile = mw.pm.profile
+          if profile is None:
+              return
+          state = _read().get(mw.pm.name)
+          if isinstance(state, dict):
+              for key, value in state.items():
+                  if isinstance(key, str) and key.startswith(PREFIX):
+                      profile[key] = value
+          original_save = mw.pm.save
+
+          def save() -> None:
+              _save()
+              original_save()
+
+          mw.pm.save = save
+
+
+      gui_hooks.profile_did_open.append(_on_open)
+      gui_hooks.profile_will_close.append(_save)
+    '';
+  });
 in
 {
   nixpkgs.overlays = [
@@ -210,6 +273,7 @@ in
       addons = with pkgs; [
         inputs.anki-seara.packages."x86_64-linux".default # I :3 you https://github.com/rodrada/seara
         theme-refresh
+        anki-campaign-state
         (anki-niri-blur.withConfig {
           config = {
             light_theme.opacity = userVars.opacity.light;
