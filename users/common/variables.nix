@@ -56,7 +56,7 @@ let
       "waynav"
       "wayscriber"
       "wl-clip-persist"
-      "wshowkeys"
+      "wayshowkey"
       "ydotool"
     ];
   };

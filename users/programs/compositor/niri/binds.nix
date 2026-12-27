@@ -1086,7 +1086,7 @@ in
     _props = {
       hotkey-overlay-title = "Toggle keystroke overlay";
     };
-    spawn = [ "toggle-wshowkeys" ];
+    spawn = [ "toggle-wayshowkey" ];
   };
   "Mod+Alt+F" = {
     _props = {

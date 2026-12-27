@@ -214,7 +214,7 @@ The app toggle shortcuts will focus the application if already open, launch it i
 | `Mod + Q`               | Close focused window                                                                                       |
 | `Mod + Shift + Q`       | Force kill current window (`killcurrent`)                                                                  |
 | `Mod + Ctrl + Q`        | Interactive click-to-kill window (`killclick`)                                                             |
-| `Mod + Alt + K`         | Toggle on-screen keystroke overlay ([`wshowkeys`](users/programs/misc/wshowkeys.nix))                      |
+| `Mod + Alt + K`         | Toggle on-screen keystroke overlay ([`wayshowkey`](users/programs/misc/wayshowkey.nix))                    |
 
 </details>
 
@@ -435,7 +435,7 @@ These modules are under `users/programs/misc/` and can be enabled by adding thei
 - `waynav` - Wayland-native grid bisector and pointer navigation tool.
 - `wayscriber` - ZoomIt-style live screen annotation daemon (toggled with `Mod + Shift + W`).
 - `wl-clip-persist` - Persistent clipboard - prevents copied text loss on app close.
-- `wshowkeys` - On-screen keystroke, modifier, and mouse click visualizer for Wayland.
+- `wayshowkey` - On-screen keystroke, modifier, and mouse click visualizer for Wayland.
 - `ydotool` - Wayland-compatible CLI for automated inputs.
 
 </details>

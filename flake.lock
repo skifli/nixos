@@ -845,7 +845,7 @@
         "terminal-wakatime": "terminal-wakatime",
         "vicinae": "vicinae",
         "vicinae-extensions": "vicinae-extensions",
-        "wshowkeys": "wshowkeys",
+        "wayshowkey": "wayshowkey",
         "zen-browser": "zen-browser"
       }
     },
@@ -1135,6 +1135,27 @@
         "type": "github"
       }
     },
+    "wayshowkey": {
+      "inputs": {
+        "flake-utils": "flake-utils",
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797149213,
+        "narHash": "sha256-fqWhtlXr39nSJsFaGbrvDlui32UTNuIky+X3HmDH11s=",
+        "owner": "DreamMaoMao",
+        "repo": "wayshowkey",
+        "rev": "429b73e5b2d959e816301ecb33cb0e1a95e4bcd7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "DreamMaoMao",
+        "repo": "wayshowkey",
+        "type": "github"
+      }
+    },
     "windows-rs": {
       "flake": false,
       "locked": {
@@ -1165,27 +1186,6 @@
       "original": {
         "owner": "ElementalWarrior",
         "repo": "wine-wintypes.dll-for-affinity",
-        "type": "github"
-      }
-    },
-    "wshowkeys": {
-      "inputs": {
-        "flake-utils": "flake-utils",
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1797149213,
-        "narHash": "sha256-fqWhtlXr39nSJsFaGbrvDlui32UTNuIky+X3HmDH11s=",
-        "owner": "DreamMaoMao",
-        "repo": "wshowkeys",
-        "rev": "429b73e5b2d959e816301ecb33cb0e1a95e4bcd7",
-        "type": "github"
-      },
-      "original": {
-        "owner": "DreamMaoMao",
-        "repo": "wshowkeys",
         "type": "github"
       }
     },
