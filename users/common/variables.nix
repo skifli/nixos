@@ -194,10 +194,6 @@ in
     window-rules = [
       # Open maximised train
       {
-        match._props.app-id._raw = ''r#"(?i)anki"#'';
-        open-maximized = true;
-      }
-      {
         match._props.title._raw = ''r#"(?i)anytype"#'';
         open-maximized = true;
       }
@@ -212,6 +208,12 @@ in
       {
         match._props.app-id._raw = ''r#"(?i)com\.wayle\.settings"#'';
         open-maximized = true;
+      }
+      # Blur comes from ze add-on
+      {
+        match._props.app-id._raw = ''r#"(?i)anki"#'';
+        open-maximized = true;
+        background-effect.blur = true;
       }
       {
         # Maximise (in here and not users/programs/compositor/niri/window-rules.nix due to it being zeditor in the file path but that not matching the app-id)
