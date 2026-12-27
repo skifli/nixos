@@ -24,16 +24,13 @@
               'from pywayland.protocol.wayland.wl_seat import WlSeat' \
               'from pywayland.protocol.wayland import WlSeat'
 
-          # Niri sizes break windows through its window rules and the focus
-          # guard. A runtime fullscreen request makes Niri interpolate the
-          # window alpha towards 1.0, overriding the configured break opacity.
+          # Niri sizes break windows through its window rules and focus guard.
+          # A runtime fullscreen request makes Niri interpolate the window
+          # alpha towards 1.0, overriding the configured break opacity.
           substituteInPlace safeeyes/ui/break_screen.py \
             --replace-fail \
               '            window.fullscreen_on_monitor(monitor)' \
-              '            # Niri uses its own rules and focus guard to size break windows;
-            # requesting fullscreen here would override their opacity.
-            if "niri" not in os.environ.get("XDG_CURRENT_DESKTOP", "").lower():
-                window.fullscreen_on_monitor(monitor)'
+              '            if "niri" not in os.environ.get("XDG_CURRENT_DESKTOP", "").lower(): window.fullscreen_on_monitor(monitor)'
         '';
       }))
     ];
