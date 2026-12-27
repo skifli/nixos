@@ -11,7 +11,7 @@ import traceback
 
 from anki.hooks import wrap
 from aqt import gui_hooks, mw
-from aqt.qt import QColor, Qt
+from aqt.qt import QColor, QPalette, Qt
 from aqt.theme import theme_manager
 from aqt.webview import AnkiWebView, AnkiWebViewKind
 
@@ -58,7 +58,7 @@ def _default_color(dark: bool):
     return rgb or _parse_hex_color(_FALLBACK_COLORS[dark])
 
 
-def _theme_rgba(dark: bool) -> str:
+def _theme_color(dark: bool):
     fallback_opacity = _FALLBACK_OPACITIES[dark]
     key = "dark_theme" if dark else "light_theme"
     try:
@@ -75,28 +75,34 @@ def _theme_rgba(dark: bool) -> str:
     except (TypeError, ValueError):
         opacity = fallback_opacity
     opacity = max(0.0, min(1.0, opacity))
+    return r, g, b, opacity
 
+
+def _theme_rgba(dark: bool) -> str:
+    r, g, b, opacity = _theme_color(dark)
     return f"rgba({r}, {g}, {b}, {opacity:g})"
 
 
+def _theme_qcolor(dark: bool) -> QColor:
+    r, g, b, opacity = _theme_color(dark)
+    return QColor(r, g, b, round(opacity * 255))
+
+
 def _overlay_css() -> str:
-    # CSS variables track Anki's html.night-mode toggle, so the tint follows
-    # theme switches without reloading the page.
-    return f"""
-:root {{
+    # Keep the web content transparent and let native widgets behind the main
+    # webviews paint the tint. Painting the tint inside Chromium duplicates the
+    # root background and makes the webviews nearly opaque.
+    return """
+:root, :root.night-mode {
     --canvas: transparent !important;
-    --anki-niri-tint: {_theme_rgba(False)};
-}}
-:root.night-mode {{
-    --canvas: transparent !important;
-    --anki-niri-tint: {_theme_rgba(True)};
-}}
-html {{
-    background-color: var(--anki-niri-tint) !important;
-}}
-body, .card {{
+    --canvas-elevated: transparent !important;
+    --canvas-glass: transparent !important;
+    --canvas-inset: transparent !important;
+    --canvas-overlay: transparent !important;
+}
+html, body, .card {
     background-color: transparent !important;
-}}
+}
 """
 
 
@@ -108,6 +114,8 @@ def _make_page_transparent(view) -> None:
 
 def _prepare_view(view) -> None:
     view.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+    view.setAutoFillBackground(False)
+    view.setStyleSheet("background: transparent;")
     _make_page_transparent(view)
 
 
@@ -118,24 +126,39 @@ def _main_views():
             yield view
 
 
-def _style_menubar() -> None:
+def _style_native_tint() -> None:
+    dark = theme_manager.night_mode
+    tint = _theme_rgba(dark)
     menubar = getattr(getattr(mw, "form", None), "menubar", None)
-    if menubar is None:
-        return
-    # Anki's global stylesheet gives QMenuBar no background. Without a tint it
-    # shows the blurred backdrop directly, leaving menu text hard to read over
-    # dark wallpapers, so paint the same tint behind it as the main webviews.
-    tint = _theme_rgba(theme_manager.night_mode)
-    menubar.setStyleSheet(f"QMenuBar#menubar {{ background-color: {tint}; }}")
+    if menubar is not None:
+        # Anki's global stylesheet gives QMenuBar no background. Without a tint
+        # it shows the blurred backdrop directly, leaving menu text hard to
+        # read over dark wallpapers, so paint the same tint behind it.
+        menubar.setStyleSheet(f"QMenuBar#menubar {{ background-color: {tint}; }}")
+
+    central = getattr(getattr(mw, "form", None), "centralwidget", None)
+    if central is not None:
+        # Paint behind the transparent webviews so the window gets one native
+        # semi-transparent tint layer instead of a duplicated CSS background.
+        central.setAutoFillBackground(True)
+        central.setBackgroundRole(QPalette.ColorRole.Window)
+        palette = central.palette()
+        palette.setColor(QPalette.ColorRole.Window, _theme_qcolor(dark))
+        central.setPalette(palette)
 
 
 def _refresh_main_views() -> None:
     # Runs after upstream's webview theme handlers, which reset the page
     # background to the opaque canvas colour.
-    _style_menubar()
+    _style_native_tint()
     for view in _main_views():
         if _is_main_kind(_view_kind(view)):
             _make_page_transparent(view)
+
+
+def _after_theme_did_change(view, *args, **kwargs) -> None:
+    if _is_main_kind(_view_kind(view)):
+        _make_page_transparent(view)
 
 
 def _after_webview_init(view, *args, **kwargs) -> None:
@@ -153,10 +176,7 @@ def _around_standard_css(view, _old):
 def _init() -> None:
     mw.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
     mw.setAutoFillBackground(False)
-    central = getattr(getattr(mw, "form", None), "centralwidget", None)
-    if central is not None:
-        central.setAutoFillBackground(False)
-    _style_menubar()
+    _style_native_tint()
 
     # The three main webviews already exist when add-ons load.
     for view in _main_views():
@@ -164,6 +184,9 @@ def _init() -> None:
             _prepare_view(view)
 
     AnkiWebView.__init__ = wrap(AnkiWebView.__init__, _after_webview_init, "after")
+    AnkiWebView.on_theme_did_change = wrap(
+        AnkiWebView.on_theme_did_change, _after_theme_did_change, "after"
+    )
     AnkiWebView.standard_css = wrap(
         AnkiWebView.standard_css, _around_standard_css, "around"
     )
