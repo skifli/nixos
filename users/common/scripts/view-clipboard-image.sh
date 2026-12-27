@@ -6,6 +6,8 @@ trap 'rm -f "$TMP_IMG"' EXIT
 
 if wl-paste -t image/png > "$TMP_IMG" 2>/dev/null; then
     swayimg -e '
+      swayimg.viewer.default_scale = "fit"
+      swayimg.viewer.set_window_background(0x00000000)
       swayimg.viewer.on_image_change(function()
         local image = swayimg.viewer.get_image()
         if image then
@@ -20,7 +22,10 @@ else
         URI=$(printf '%b' "${RAW_URI//%/\\x}")
 
         if [ -f "$URI" ]; then
-            swayimg -e 'swayimg.viewer.default_scale = "fit"' "$URI"
+            swayimg -e '
+              swayimg.viewer.default_scale = "fit"
+              swayimg.viewer.set_window_background(0x00000000)
+            ' "$URI"
             exit 0
         fi
     fi
