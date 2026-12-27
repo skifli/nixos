@@ -1,8 +1,8 @@
 {
   commonHostVars,
   inputs,
+  lib,
   pkgs,
-  system,
   userVars,
   ...
 }:
@@ -10,12 +10,16 @@ let
   wayshowkeyPkg = inputs.wayshowkey.packages.${pkgs.stdenv.hostPlatform.system}.default;
 in
 {
-  imports = [ inputs.wayshowkey.nixosModules.${system}.default ];
+  # Inline the upstream NixOS module's config: its option default reads the
+  # deprecated `pkgs.system`, which emits an evaluation warning.
+  environment.systemPackages = [ wayshowkeyPkg ];
 
   # Enable setuid wrapper for wayshowkey (required to read /dev/input events)
-  programs.wayshowkey = {
-    enable = true;
-    package = wayshowkeyPkg;
+  security.wrappers.wayshowkey = {
+    setuid = true;
+    owner = "root";
+    group = "root";
+    source = lib.getExe wayshowkeyPkg;
   };
 
   home-manager.users.${userVars.username} = {
