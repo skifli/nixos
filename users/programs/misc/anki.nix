@@ -140,7 +140,7 @@ let
           ],
           check=True,
       )
-      bundle = "\\n".join(
+      bundle = "\n".join(
           (out / name).read_text(encoding="utf-8") for name in catalog.SCRIPTS
       )
       (web / catalog.BUNDLE).write_text(bundle, encoding="utf-8")
