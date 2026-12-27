@@ -76,37 +76,77 @@ let
       repo = "aw-watcher-anki";
       rev = finalAttrs.version;
       hash = "sha256-lqYtr4pBvOIiJ49etrgaI2RqQQaEnP/R9kXOA0mlI18=";
-      fetchSubmodules = true;
     };
     sourceRoot = "${finalAttrs.src.name}/src";
   });
 
   fsrs4anki-helper = pkgs.anki-utils.buildAnkiAddon (finalAttrs: {
     pname = "fsrs4anki-helper";
-    version = "29208f220f21ff994c199712a6aaac47636773bf";
+    version = "26.12.02";
     src = pkgs.fetchFromGitHub {
       owner = "open-spaced-repetition";
       repo = "fsrs4anki-helper";
       rev = finalAttrs.version;
-      hash = "sha256-U48726VMWdy3p5nfIuWfyNb3FmerqdnjjE8f3EBarZg=";
-      fetchSubmodules = true;
+      hash = "sha256-8Xy+l9//i1aQuc5Wl3kKKk0R3yIA7zOylz6jnetrd6o=";
     };
     sourceRoot = "${finalAttrs.src.name}";
     propagatedBuildInputs = [
       pkgs.python313Packages.aw-client
     ];
+    postFixup = ''
+      rmdir $out/share/anki/addons/fsrs4anki-helper/python_i18n
+      ln -s \
+        ${pkgs.python3.pkgs.python-i18n}/${pkgs.python3.sitePackages} \
+        $out/share/anki/addons/fsrs4anki-helper/python_i18n
+    '';
   });
 
   memory-forest = pkgs.anki-utils.buildAnkiAddon (finalAttrs: {
     pname = "memory-forest";
-    version = "v1.9.0";
+    version = "v1.10.0";
     src = pkgs.fetchFromGitHub {
       owner = "baraklevy20";
       repo = "memory-forest";
       rev = finalAttrs.version;
-      hash = "sha256-ELOneQnmVCI1zX9ymc1VZGPIaS0RucNGyJndyCpmtZA=";
+      hash = "sha256-cTL1GERB6lf9vkWTt4cgoUROqQX3Ey8vR11eGwHfLic=";
     };
     sourceRoot = "${finalAttrs.src.name}";
+    nativeBuildInputs = [
+      pkgs.esbuild
+      pkgs.python3
+    ];
+    # The source tree omits the release bundle, which makes catalog.py fall
+    # back to loading every script separately. Build the same single-file
+    # bundle as upstream's dev/package.py.
+    postPatch = ''
+      mkdir -p .bundle-tmp
+      python3 - <<'PY'
+      import pathlib
+      import subprocess
+      import catalog
+
+      web = pathlib.Path("web")
+      out = pathlib.Path(".bundle-tmp")
+      scripts = [web / name for name in catalog.SCRIPTS]
+      subprocess.run(
+          [
+              "esbuild",
+              *(str(path) for path in scripts),
+              "--minify",
+              "--target=chrome77",
+              f"--outbase={web}",
+              f"--outdir={out}",
+              "--log-level=warning",
+          ],
+          check=True,
+      )
+      bundle = "\\n".join(
+          (out / name).read_text(encoding="utf-8") for name in catalog.SCRIPTS
+      )
+      (web / catalog.BUNDLE).write_text(bundle, encoding="utf-8")
+      PY
+      rm -rf .bundle-tmp
+    '';
   });
 
   /*
