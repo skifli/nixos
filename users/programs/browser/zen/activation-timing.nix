@@ -45,8 +45,9 @@ in
   # Profile fragments are applied by zen-browser-profile-update.service; keep
   # an empty activation entry so the existing DAG ordering remains valid.
   home.activation.zen-browser-default = lib.mkForce (
-    lib.hm.dag.entryAfter [ "writeBoundary" ]
-      "# Zen Browser profile fragments are applied by zen-browser-profile-update.service.\n"
+    lib.hm.dag.entryAfter [
+      "writeBoundary"
+    ] "# Zen Browser profile fragments are applied by zen-browser-profile-update.service.\n"
   );
 
   systemd.user = {
@@ -63,7 +64,8 @@ in
         };
         Install.WantedBy = [ "graphical-session-pre.target" ];
       };
-    } // lib.optionalAttrs (sineModsFragment != null) {
+    }
+    // lib.optionalAttrs (sineModsFragment != null) {
       zen-sine-mods-update = {
         Unit = {
           Description = "Update Zen Browser Sine mods";
