@@ -1,6 +1,7 @@
 {
   hostname,
   hostVars,
+  lib,
   pkgs,
   ...
 }:
@@ -85,7 +86,9 @@ in
       flake = "path:/home/${primaryUser}/nixos"; # Assumes config in /home/${primaryUser}/nixos
       clean = {
         enable = true;
-        dates = "weekly";
+        # Stagger cleanup and upgrade on Saturday instead of catching up both
+        # at boot, where GC could delete paths the upgrade is using.
+        dates = "Sat *-*-* 12:00:00";
         extraArgs = "--keep-since 7d --keep 10"; # Keep any generation used within the last 7 days, and keep the last 10 generations no matter what
       };
     };
@@ -98,12 +101,12 @@ in
   system = {
     autoUpgrade = {
       enable = true;
-      dates = "weekly";
+      dates = "Sat *-*-* 14:00:00";
       allowReboot = false;
       operation = "boot"; # Only change on boot
       flake = "path:/home/${primaryUser}/nixos#${hostname}"; # Assumes config in /home/${primaryUser}/nixos
       flags = [ ];
-      persistent = true; # Catch up on missed runs
+      persistent = false; # Do not catch up and collide with boot maintenance
     };
 
     # Copy the NixOS configuration file and link it from the resulting system
@@ -114,4 +117,7 @@ in
 
     inherit (hostVars) stateVersion;
   };
+
+  # nixpkgs forces Persistent=true for nh-clean.timer; disable boot catch-up.
+  systemd.timers.nh-clean.timerConfig.Persistent = lib.mkForce false;
 }
