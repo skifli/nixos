@@ -33,16 +33,26 @@ let
       options = [
         "_netdev"
         "nofail"
-        "auto"
         "soft"
         "timeo=20"
         "retrans=2"
-        "x-systemd.after=tailscale-online.target"
-        "x-systemd.wants=tailscale-online.target"
-        "x-systemd.automount"
-        "x-systemd.idle-timeout=600"
-        "x-systemd.mount-timeout=30s"
+        "x-systemd.mount-timeout=10s"
       ]
+      ++ (
+        if share.manual or false then
+          [
+            "noauto"
+            "rw"
+          ]
+        else
+          [
+            "auto"
+            "x-systemd.after=tailscale-online.target"
+            "x-systemd.wants=tailscale-online.target"
+            "x-systemd.automount"
+            "x-systemd.idle-timeout=600"
+          ]
+      )
       ++ (share.options or [ ]);
     };
 in

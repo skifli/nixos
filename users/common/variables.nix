@@ -162,6 +162,13 @@ in
           "noatime"
         ];
       }
+      {
+        # Manually mounted and unmounted by pifi-private-open/close.
+        mountPoint = "/mnt/pifi-private";
+        server = "pifi";
+        remotePath = "/private";
+        manual = true;
+      }
     ];
   };
 
