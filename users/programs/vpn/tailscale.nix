@@ -113,11 +113,13 @@ in
       "tailscaled.service"
       "local-fs.target"
     ];
+    unitConfig = {
+      RequiresMountsFor = [ "/home/${userVars.username}" ];
+    };
     serviceConfig = {
       Type = "simple";
       Group = "users";
       UMask = "0002";
-      requiresMountsFor = [ "/home/${userVars.username}" ];
       ExecStartPre = [
         "${pkgs.coreutils}/bin/mkdir -p /home/${userVars.username}/Downloads/Taildrop"
         "${pkgs.coreutils}/bin/chown ${userVars.username}:users /home/${userVars.username}/Downloads/Taildrop"
