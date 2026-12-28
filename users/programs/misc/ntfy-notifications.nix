@@ -15,6 +15,8 @@ let
   tokenPath = config.age.secrets.${secretName}.path or "";
   homeDir = config.users.users.${username}.home;
 
+  ntfyPython = pkgs.python3.withPackages (ps: [ ps.websocket-client ]);
+
   ntfyDesktopScript = pkgs.writeText "ntfy-desktop.py" (
     lib.replaceStrings
       [ "@TOPIC@" "@SERVER@" "@TOKEN_PATH@" "@NOTIFY_SEND@" "@ICON@" ]
@@ -42,11 +44,7 @@ in
 
       Service = {
         Type = "simple";
-        ExecStart = pkgs.writeScript "ntfy-desktop" ''
-          #!${pkgs.bash}/bin/bash
-          export PYTHONPATH="${pkgs.python3Packages.websocket-client}/lib/python3.13/site-packages"
-          exec ${pkgs.python3}/bin/python3 ${ntfyDesktopScript}
-        '';
+        ExecStart = "${ntfyPython}/bin/python3 ${ntfyDesktopScript}";
         Environment = [
           "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${toString config.users.users.${username}.uid}/bus"
         ];
