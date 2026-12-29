@@ -56,7 +56,7 @@
     };
 
     anki-mcp = {
-      url = "github:ankimcp/anki-mcp-server-addon";
+      url = "github:skifli/anki-mcp-server-addon/feat/defer-startup";
       inputs.nixpkgs.follows = "nixpkgs-unstable";
     };
 

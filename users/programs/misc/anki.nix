@@ -103,12 +103,13 @@ let
 
   memory-forest = pkgs.anki-utils.buildAnkiAddon (finalAttrs: {
     pname = "memory-forest";
-    version = "v1.10.0";
+    # Fork carries our open PR #23.
+    version = "v1.10.0-unstable-2026-12-29";
     src = pkgs.fetchFromGitHub {
-      owner = "baraklevy20";
+      owner = "skifli";
       repo = "memory-forest";
-      rev = finalAttrs.version;
-      hash = "sha256-cTL1GERB6lf9vkWTt4cgoUROqQX3Ey8vR11eGwHfLic=";
+      rev = "ab6bcd705204a1f481352289104dd22c17eb1721";
+      hash = "sha256-Ly8yXCdhlE3KCx/CH4mLAKp6ygTjnokcf1qp1ScUKB0=";
     };
     sourceRoot = "${finalAttrs.src.name}";
     nativeBuildInputs = [
@@ -286,6 +287,7 @@ in
             http_host = if ankiMcpTailscaleEnabled then "0.0.0.0" else "127.0.0.1";
             http_port = 3141;
             http_allowed_hosts = lib.optional ankiMcpTailscaleEnabled "${ankiMcpTailscaleIp}:3141";
+            defer_startup = true;
           };
         })
         (fsrs4anki-helper.withConfig {
