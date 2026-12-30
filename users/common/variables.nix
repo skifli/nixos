@@ -62,13 +62,18 @@ let
   };
 
   protectedCloseGuard = lib.concatMapStringsSep "\n" (app: ''
-    if [ "$app_id" = ${lib.escapeShellArg app.appId} ]; then
+    if [ "$app_id" = ${lib.escapeShellArg app.appId} ]${
+      lib.optionalString (
+        app ? breakWindowTitlePrefix
+      ) " && [[ \"$title\" == ${lib.escapeShellArg app.breakWindowTitlePrefix}* ]]"
+    }; then
       ${pkgs.libnotify}/bin/notify-send -e -t 5000 -a ${lib.escapeShellArg app.name} -i "$HOME/.local/share/misc/${app.icon}" -u low ${lib.escapeShellArg "${app.name} is still active"} ${lib.escapeShellArg app.message}
       exit 0
     fi
   '') protectedCloseApps;
   protectedCloseCheck = lib.optionalString (protectedCloseApps != [ ]) ''
     app_id=$(printf '%s' "$focused" | ${pkgs.jq}/bin/jq -r '.app_id // empty')
+    title=$(printf '%s' "$focused" | ${pkgs.jq}/bin/jq -r '.title // empty')
     ${protectedCloseGuard}
   '';
 
