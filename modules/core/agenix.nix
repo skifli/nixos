@@ -49,30 +49,22 @@ let
       if (( ''${#_agenix_pids[@]} >= _agenix_parallel_jobs )); then
         _agenix_wait_one
       fi
-      _agenix_launch_secret ${
-        lib.escapeShellArg (toString secret.path)
-      } ${lib.escapeShellArg (toString secret.file)} ${lib.escapeShellArg secret.mode} ${
-        lib.escapeShellArg secret.name
-      } ${symlinkFlag}
+      _agenix_launch_secret ${lib.escapeShellArg (toString secret.path)} ${lib.escapeShellArg (toString secret.file)} ${lib.escapeShellArg secret.mode} ${lib.escapeShellArg secret.name} ${symlinkFlag}
     '';
 
   linkPublishedSecret =
     secret:
     if secret.symlink && secret.path != "${agenixSecretsDir}/${secret.name}" then
       ''
-        ln -sfT ${lib.escapeShellArg "${agenixSecretsDir}/${secret.name}"} ${
-          lib.escapeShellArg (toString secret.path)
-        }
+        ln -sfT ${lib.escapeShellArg "${agenixSecretsDir}/${secret.name}"} ${lib.escapeShellArg (toString secret.path)}
       ''
     else
       "";
 
   installSecretsParallel = ''
-    ${
-      lib.optionalString (verbosityLevel >= 1) ''
-        echo '[agenix] decrypting secrets...'
-      ''
-    }
+    ${lib.optionalString (verbosityLevel >= 1) ''
+      echo '[agenix] decrypting secrets...'
+    ''}
     ${lib.concatMapStringsSep "\n" (path: ''
       if [ ! -f ${lib.escapeShellArg path} ]; then
         echo '[agenix] WARNING: config.age.identityPaths entry ${path} not present!' >&2
@@ -168,19 +160,15 @@ let
     else
       _agenix_generation="$(basename "$(readlink "$_agenix_secrets_dir")" || echo 0)"
       (( ++_agenix_generation ))
-      ${
-        lib.optionalString (verbosityLevel >= 2) ''
-          echo "[agenix] symlinking new secrets to ''${_agenix_secrets_dir} (generation ''${_agenix_generation})..."
-        ''
-      }
+      ${lib.optionalString (verbosityLevel >= 2) ''
+        echo "[agenix] symlinking new secrets to ''${_agenix_secrets_dir} (generation ''${_agenix_generation})..."
+      ''}
       if ln -sfT "''${_agenix_secrets_mount_point}/''${_agenix_generation}" "$_agenix_secrets_dir"; then
         ${lib.concatMapStringsSep "\n" linkPublishedSecret enabledSecrets}
         if (( _agenix_generation > 1 )); then
-          ${
-            lib.optionalString (verbosityLevel >= 2) ''
-              echo "[agenix] removing old secrets (generation $(( _agenix_generation - 1 )))..."
-            ''
-          }
+          ${lib.optionalString (verbosityLevel >= 2) ''
+            echo "[agenix] removing old secrets (generation $(( _agenix_generation - 1 )))..."
+          ''}
           rm -rf "''${_agenix_secrets_mount_point}/$(( _agenix_generation - 1 ))"
         fi
       else
