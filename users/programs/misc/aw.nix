@@ -192,8 +192,13 @@ in
 
           Service = {
             Type = "simple";
-            ExecStartPre = "${pkgs.coreutils}/bin/sleep 60"; # Try stop lagging
-            ExecStart = "${awatcherPkg}/bin/awatcher";
+            # Keep the delay to stop lagging without blocking default.target;
+            # a blocking ExecStartPre makes the whole target wait.
+            ExecStart = "${pkgs.writeShellScript "awatcher-start" ''
+              trap 'exit 0' INT TERM
+              ${pkgs.coreutils}/bin/sleep 60
+              exec ${awatcherPkg}/bin/awatcher
+            ''}";
             Restart = "always";
             RestartSec = 3;
             # Writes to the ActivityWatch database, so it needs longer than the
