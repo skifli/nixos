@@ -192,6 +192,21 @@ def _init() -> None:
     )
     gui_hooks.theme_did_change.append(_refresh_main_views)
 
+    # The main webviews captured AnkiWebView.on_theme_did_change before we
+    # wrapped it, and a failing hook aborts the remaining theme hooks. Run the
+    # refresh after the whole hook dispatch so it always comes last.
+    theme_hook = gui_hooks.theme_did_change
+    original_theme_hook_call = type(theme_hook).__call__
+
+    def _call_theme_hooks(hook_self):
+        try:
+            return original_theme_hook_call(hook_self)
+        finally:
+            if hook_self is theme_hook:
+                _refresh_main_views()
+
+    type(theme_hook).__call__ = _call_theme_hooks
+
 
 try:
     _init()
