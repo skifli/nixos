@@ -276,6 +276,8 @@ common
     calliope-uk = {
       devices = [ "/dev/input/by-id/usb-LiteOn_Lenovo_Calliope_USB_Keyboard-event-kbd" ];
       extraDefCfg = "process-unmapped-keys yes";
+      # Skip kanata's 2s key-release wait; otherwise it blocks graphical.target.
+      extraArgs = [ "--nodelay" ];
 
       # Use https://jtroo.github.io/ to verify
       config = ''
