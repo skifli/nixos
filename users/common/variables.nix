@@ -174,6 +174,13 @@ in
         remotePath = "/private";
         manual = true;
       }
+      {
+        # Manually mounted and unmounted by pifi-private-open/close.
+        mountPoint = "/mnt/pifi-private-secondary";
+        server = "pifi";
+        remotePath = "/private-secondary";
+        manual = true;
+      }
     ];
   };
 
@@ -181,7 +188,7 @@ in
     binds = {
       "Mod+Alt+Shift+P" = {
         _props = {
-          hotkey-overlay-title = "Open or close Pifi private vault";
+          hotkey-overlay-title = "Open or close a Pifi private vault";
         };
         spawn = [
           "pifi-private-menu"
