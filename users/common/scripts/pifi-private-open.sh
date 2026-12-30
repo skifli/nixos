@@ -28,7 +28,7 @@ fi
 ssh -t root@pifi pifi-private-open-server
 
 if ! mountpoint -q "$mountpoint"; then
-  if ! sudo systemctl start mnt-pifi-private.mount; then
+  if ! sudo systemctl start 'mnt-pifi\x2dprivate.mount'; then
     echo "Local mount failed; releasing this client's Pifi lease." >&2
     ssh -t root@pifi pifi-private-close-server || true
     exit 1
