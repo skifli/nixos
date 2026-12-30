@@ -337,7 +337,7 @@ in
       description = "Start Open Terminal shortly after boot";
       wantedBy = [ "timers.target" ];
       timerConfig = {
-        OnBootSec = "15s";
+        OnBootSec = "30s";
         Unit = "podman-open-terminal.service";
       };
     };
@@ -346,7 +346,7 @@ in
       description = "Start Open Terminal host SSH shortly after boot";
       wantedBy = [ "timers.target" ];
       timerConfig = {
-        OnBootSec = "20s";
+        OnBootSec = "35s";
         Unit = "podman-open-terminal-host-ssh.service";
       };
     };

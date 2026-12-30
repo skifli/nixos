@@ -85,12 +85,17 @@ in
   # Generated mount units in /run/systemd/generator can't be edited directly.
   # LazyUnmount=yes detaches an NFS mount immediately on shutdown instead of
   # waiting for the (possibly unreachable) server like a regular unmount.
+  # Keep the mount ordered after rpc-statd so shutdown stops the mount before
+  # rpc-statd; otherwise lockd teardown can block umount.nfs.
   systemd.units = builtins.listToAttrs (
     map (share: {
       name = "${utils.escapeSystemdPath share.mountPoint}.mount";
       value = {
         overrideStrategy = "asDropin";
         text = ''
+          [Unit]
+          After=rpc-statd.service
+
           [Mount]
           LazyUnmount=yes
         '';

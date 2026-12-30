@@ -385,11 +385,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798455944,
-        "narHash": "sha256-CnZgpnzD1CTOJVHsvcT0eTTisph4INnvnYgUFHQwyfM=",
+        "lastModified": 1798632520,
+        "narHash": "sha256-7hRZJBViDQekMvHVd++bom/uml0iRxdeRYEChyTBvtE=",
         "owner": "NixOnFyde",
         "repo": "fyde-nix",
-        "rev": "903060993953b91e4744da345d0cb8b76099abc2",
+        "rev": "14d8dc3f13a87fc5ed5967fc859d2947737f9483",
         "type": "github"
       },
       "original": {
