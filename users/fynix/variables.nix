@@ -234,6 +234,8 @@ common
         "/dev/input/by-path/platform-fc880000.usb-usbv2-0:1.1:1.0-event-kbd"
       ];
       extraDefCfg = "process-unmapped-keys yes";
+      # Skip kanata's 2s key-release wait; otherwise it blocks graphical.target.
+      extraArgs = [ "--nodelay" ];
 
       # Use https://jtroo.github.io/ to verify
       config = ''
