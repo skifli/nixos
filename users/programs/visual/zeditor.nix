@@ -6,6 +6,8 @@
 }:
 {
   home-manager.users.${userVars.username} = {
+    imports = [ ./zed-activation-timing.nix ];
+
     home.packages = with pkgs; [
       prettier
     ];
