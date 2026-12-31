@@ -108,8 +108,8 @@ let
     src = pkgs.fetchFromGitHub {
       owner = "skifli";
       repo = "memory-forest";
-      rev = "ab6bcd705204a1f481352289104dd22c17eb1721";
-      hash = "sha256-Ly8yXCdhlE3KCx/CH4mLAKp6ygTjnokcf1qp1ScUKB0=";
+      rev = "cecf7e31dfdac7c0f84762bdfe649d4dcaefc645";
+      hash = "sha256-CAisOjQFsARAf3oDbI7/L32c5uVc1TuQetNNTqvf4ZA=";
     };
     sourceRoot = "${finalAttrs.src.name}";
     nativeBuildInputs = [
