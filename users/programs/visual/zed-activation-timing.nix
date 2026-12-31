@@ -93,7 +93,12 @@ let
 
   zedUserConfigUpdate = pkgs.writeShellScript "zed-user-config-update" ''
     set -eu
-    export PATH="${lib.makeBinPath [ pkgs.coreutils pkgs.diffutils ]}:''${PATH:-}"
+    export PATH="${
+      lib.makeBinPath [
+        pkgs.coreutils
+        pkgs.diffutils
+      ]
+    }:''${PATH:-}"
 
     errorEcho() {
       echo "$*" >&2
@@ -107,11 +112,16 @@ in
   # not block boot. Keep the activation entries as no-ops so existing DAG order
   # remains intact.
   home.activation = lib.mkMerge (
-    map (merger: lib.mkIf merger.enabled {
-      ${merger.name} = lib.mkForce (
-        lib.hm.dag.entryAfter [ "linkGeneration" ] "# Zed ${merger.name} is applied by zed-user-config-update.service.\n"
-      );
-    }) mergers
+    map (
+      merger:
+      lib.mkIf merger.enabled {
+        ${merger.name} = lib.mkForce (
+          lib.hm.dag.entryAfter [
+            "linkGeneration"
+          ] "# Zed ${merger.name} is applied by zed-user-config-update.service.\n"
+        );
+      }
+    ) mergers
   );
 
   systemd.user.services = lib.mkIf (activeMergers != [ ]) {
