@@ -14,6 +14,14 @@ in
 {
   _module.args = { inherit hostname; };
 
+  # Keep the UK console keymap, but skip loading the custom console font.
+  console.font = null;
+
+  # Keep fyde-nix's regulatory-domain service enabled, but don't order it
+  # before network-pre.target; let it run alongside NetworkManager instead of
+  # extending the boot critical chain.
+  systemd.services.fydetab-wifi-regdom.before = lib.mkForce [ ];
+
   # Allow the fixed netcheck command without a password; its UDP probes use
   # the direct outbound rule in the sing-box TUN configuration.
   security.sudo.extraRules = [
