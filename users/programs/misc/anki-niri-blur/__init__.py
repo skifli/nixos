@@ -94,6 +94,12 @@ def _overlay_css() -> str:
     # root background and makes the webviews nearly opaque.
     return """
 :root, :root.night-mode {
+    /* Anki's bundled CSS changes color-scheme to dark with the night class.
+       QtWebEngine then paints an opaque dark canvas on live theme changes,
+       ignoring the transparent root/page backgrounds. Stay on the light
+       scheme so the canvas remains transparent; Anki's own colour variables
+       still supply the dark theme palette. */
+    color-scheme: light !important;
     --canvas: transparent !important;
     --canvas-elevated: transparent !important;
     --canvas-glass: transparent !important;
