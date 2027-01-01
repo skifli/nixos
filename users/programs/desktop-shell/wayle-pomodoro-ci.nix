@@ -7,20 +7,19 @@
     border-color = "auto";
     border-show = true;
     button-bg-color = "bg-surface-elevated";
-    command = "pomodoro-wayle.sh";
+    command = "exec pomodoro-wayle.sh watch";
     format = "{{ output }}";
     hide-if-empty = true;
     icon-show = false;
-    interval-ms = 1000;
     label-color = "fg-default";
     label-max-length = 0;
     label-show = true;
     left-click = "pomodoro-wayle.sh start-pause";
     right-click = "pomodoro-wayle.sh skip";
     middle-click = "pomodoro-wayle.sh reset";
-    mode = "poll";
+    mode = "watch";
     restart-interval-ms = 1000;
-    restart-policy = "never";
+    restart-policy = "on-exit";
     scroll-down = "";
     scroll-up = "";
   }

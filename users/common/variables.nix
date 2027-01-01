@@ -374,6 +374,20 @@ in
     dark = 0.85;
   };
 
+  # Wayle supervises the child of sh -c. Replace that shell so a config reload
+  # also closes the watcher's socket/file descriptors.
+  wayleWatch =
+    let
+      lua = pkgs.luajit.withPackages (ps: [
+        ps.lgi
+        ps.lua-cjson
+        ps.luasocket
+      ]);
+      typelibs = "${lib.getLib pkgs.glib}/lib/girepository-1.0";
+      watcher = ../programs/desktop-shell/wayle-watch.lua;
+    in
+    args: "GI_TYPELIB_PATH=${typelibs} exec ${lib.getExe lua} ${watcher} ${args}";
+
   # Wait for the settings portal to publish GTK's base font before Wayle starts.
   # GTK's base font (the portal's org.gnome.desktop.interface font-name) sets
   # the root rem size Wayle's CSS is built on; Wayle's general.font-sans only

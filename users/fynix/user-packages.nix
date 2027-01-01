@@ -45,6 +45,22 @@ in
   ];
 
   home-manager.users.${userVars.username} = {
+    # Older fyde-nix inputs only support one-shot status commands.
+    imports = [
+      (
+        { options, ... }:
+        {
+          fydetabShell.wayle.autoRotate =
+            if options.fydetabShell.wayle.autoRotate ? watchCommand then
+              { watchCommand = userVars.wayleWatch "user niri-rotate.service"; }
+            else
+              {
+                statusCommand = ''systemctl --user is-active --quiet niri-rotate && printf '{"state":"On"}' || printf '{"state":"Off"}' '';
+              };
+        }
+      )
+    ];
+
     services.wayle.settings = {
       # We use custom one cus Niri mhm
       wallpaper.engine-enabled = lib.mkForce false;
@@ -61,11 +77,9 @@ in
         [
           {
             id = "stylus-touch";
-            mode = "poll";
-            interval-ms = 5000;
-            command = ''
-              systemctl --user is-active --quiet stylus-touch-arbitration.service && printf '{"state":"On"}' || printf '{"state":"Off"}'
-            '';
+            mode = "watch";
+            restart-policy = "on-exit";
+            command = userVars.wayleWatch "user stylus-touch-arbitration.service";
             left-click = ''
               if systemctl --user is-active --quiet stylus-touch-arbitration.service; then
                 systemctl --user stop stylus-touch-arbitration.service
@@ -75,9 +89,6 @@ in
                 notify-send -a wayle -u low -t 2500 "Stylus touch" "Touch arbitration enabled"
               fi
             '';
-            on-action = ''
-              systemctl --user is-active --quiet stylus-touch-arbitration.service && printf '{"state":"On"}' || printf '{"state":"Off"}'
-            '';
             format = "{{ state }}";
             icon-name = "input-tablet-symbolic";
             icon-color = "fg-default";
@@ -85,11 +96,9 @@ in
           }
           {
             id = "xray-proxy";
-            mode = "poll";
-            interval-ms = 5000;
-            command = ''
-              systemctl is-active xray-proxy.service >/dev/null 2>&1 && printf '{"state":"On"}' || printf '{"state":"Off"}'
-            '';
+            mode = "watch";
+            restart-policy = "on-exit";
+            command = userVars.wayleWatch "system xray-proxy.service";
             left-click = ''
               OVERRIDE="$HOME/.config/xray-proxy/override"
               mkdir -p "$(dirname "$OVERRIDE")"
@@ -109,9 +118,6 @@ in
               sudo systemctl start xray-proxy-ensure.service
               notify-send -a nixOS -i /home/${userVars.username}/.local/share/misc/nix-snowflake-rainbow.svg -u low -t 2500 "Xray proxy" "Proxy back to auto (SSID)"
             '';
-            on-action = ''
-              systemctl is-active xray-proxy.service >/dev/null 2>&1 && printf '{"state":"On"}' || printf '{"state":"Off"}'
-            '';
             format = "{{ state }}";
             icon-name = "network-vpn-symbolic";
             icon-color = "fg-default";
@@ -125,7 +131,6 @@ in
     fydetabShell.wayle = {
       # Again custom one cus Niri
       autoRotate = {
-        statusCommand = ''systemctl --user is-active niri-rotate >/dev/null 2>&1 && printf '{"state":"On"}' || printf '{"state":"Off"}' '';
         toggleCommand = ''
           if [ -e "$HOME/.local/state/niri-rotate-sleep-inhibit" ]; then
             systemctl --user stop niri-rotate
@@ -138,8 +143,8 @@ in
             touch "$HOME/.local/state/niri-rotate-disabled"
             notify-send -a niri -i "/home/${userVars.username}/.local/share/misc/niri-icon.svg" -u low -t 2500 "Auto-rotate" "Auto-rotate disabling..."
           else
-            systemctl --user start niri-rotate
             rm -f "$HOME/.local/state/niri-rotate-disabled"
+            systemctl --user start niri-rotate
             notify-send -a niri -i "/home/${userVars.username}/.local/share/misc/niri-icon.svg" -u low -t 2500 "Auto-rotate" "Auto-rotate enabling..."
           fi
         '';
