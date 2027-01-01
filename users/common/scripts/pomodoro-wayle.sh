@@ -13,12 +13,14 @@ set -euo pipefail
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/pomodoro"
 STATE_FILE="$STATE_DIR/state"
-mkdir -p "$STATE_DIR"
+[[ -d "$STATE_DIR" ]] || mkdir -p "$STATE_DIR"
+STATE_CHANGED=0
+[[ -s "$STATE_FILE" ]] || STATE_CHANGED=1
 
 FOCUS_SECONDS=1500  # 25 min
 BREAK_SECONDS=300   # 5 min
 ICON="$HOME/.local/share/misc/Anki-icon.svg"
-NOW=$(date +%s)
+printf -v NOW '%(%s)T' -1
 
 # Defaults, then load the state file if it has content. An empty or partial
 # state file must not trip `set -u`; otherwise the script exits with no output
@@ -29,6 +31,7 @@ ROUND=0
 START_TIME=0
 PAUSED=0
 TOTAL_DURATION=0
+UPDATED_AT=0
 
 if [[ -s "$STATE_FILE" ]]; then
     source "$STATE_FILE" || true
@@ -44,6 +47,7 @@ esac
 [[ "$START_TIME" =~ ^[0-9]+$ ]] || START_TIME=0
 [[ "$PAUSED" =~ ^[01]$ ]] || PAUSED=0
 [[ "$TOTAL_DURATION" =~ ^[0-9]+$ ]] || TOTAL_DURATION=0
+[[ "$UPDATED_AT" =~ ^[0-9]+$ ]] || UPDATED_AT=0
 
 if [[ "$PHASE" == "idle" ]]; then
     REMAINING=0
@@ -128,6 +132,9 @@ end_break() {
 
 # Handle actions from wayle clicks and niri keybindings
 ACTION="${1:-}"
+if [[ -n "$ACTION" ]]; then
+    STATE_CHANGED=1
+fi
 case "$ACTION" in
     start-pause)
         if [[ "$PHASE" == "idle" ]]; then
@@ -186,24 +193,28 @@ if [[ "$PHASE" == "focus" || "$PHASE" == "break" ]] && [[ "$PAUSED" == "0" ]]; t
             REMAINING=$BREAK_SECONDS
             TOTAL_DURATION=$BREAK_SECONDS
             START_TIME=$NOW
+            STATE_CHANGED=1
             set_dnd "off"
             notify_pomodoro critical "Focus complete" "Round $ROUND finished. Time for a 5-minute break."
         else
             # Break complete -> next focus or idle
+            STATE_CHANGED=1
             end_break critical "Break ended"
         fi
     fi
 fi
 
-# Save state
-cat > "$STATE_FILE" <<EOF
-PHASE="$PHASE"
-REMAINING=$REMAINING
-ROUND=$ROUND
-START_TIME=$START_TIME
-PAUSED=$PAUSED
-TOTAL_DURATION=$TOTAL_DURATION
-EOF
+# Keep the state file fresh for focus-gate-host, which treats files older than
+# 10s as stale. While focus is running, five-second refreshes are enough; idle
+# and paused polls avoid rewriting the file at all.
+if [[ "$PHASE" == "focus" && "$PAUSED" == "0" ]] && (( NOW - UPDATED_AT >= 5 )); then
+    STATE_CHANGED=1
+fi
+
+if (( STATE_CHANGED )); then
+    printf 'PHASE="%s"\nREMAINING=%d\nROUND=%d\nSTART_TIME=%d\nPAUSED=%d\nTOTAL_DURATION=%d\nUPDATED_AT=%d\n' \
+        "$PHASE" "$REMAINING" "$ROUND" "$START_TIME" "$PAUSED" "$TOTAL_DURATION" "$NOW" > "$STATE_FILE"
+fi
 
 # Output for wayle - compact: just emoji when idle, short when active
 case "$PHASE" in
