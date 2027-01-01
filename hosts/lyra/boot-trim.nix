@@ -68,8 +68,19 @@ in
       ];
     };
 
-    loader.limine.style.wallpapers = lib.mkForce [
-      "${limineWallpaper}/share/backgrounds/nixos/nix-wallpaper-gear-1080p.png"
-    ];
+    loader = {
+      # Keep the menu hidden normally, but give a one-second window where any
+      # key press reveals it as an emergency fallback.
+      timeout = lib.mkForce 1;
+
+      limine = {
+        extraConfig = "quiet: yes";
+        style = {
+          wallpapers = lib.mkForce [
+            "${limineWallpaper}/share/backgrounds/nixos/nix-wallpaper-gear-1080p.png"
+          ];
+        };
+      };
+    };
   };
 }
