@@ -16,6 +16,9 @@
   systemd.services.clamav-daemon = {
     wants = lib.mkForce [ ];
     after = lib.mkForce [ ];
+    # clamd can take several seconds to handle SIGTERM; kill it immediately on
+    # shutdown so it does not hold up poweroff.
+    serviceConfig.KillSignal = "SIGKILL";
   };
   systemd.timers.clamav-freshclam.timerConfig.OnBootSec = "2min";
 }
