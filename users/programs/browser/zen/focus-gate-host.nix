@@ -1,7 +1,11 @@
 { pkgs }:
 let
+  lua = pkgs.lua5_4.withPackages (ps: [
+    ps.lua-cjson
+    ps.luv
+  ]);
   hostScript = pkgs.writeShellScript "focus-gate-native-host" ''
-    exec ${pkgs.python3}/bin/python3 ${./focus-gate-host.py}
+    exec ${pkgs.lib.getExe lua} ${./focus-gate-host.lua}
   '';
   manifest = pkgs.writeText "focus-gate-native-host.json" (
     builtins.toJSON {

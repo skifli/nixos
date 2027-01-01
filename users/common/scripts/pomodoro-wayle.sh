@@ -101,7 +101,7 @@ pause_timer() {
 
 resume_timer() {
     # Start a new segment for the saved remaining time so resuming does not
-    # reset the countdown and focus-gate-host.py still gets the right duration.
+    # reset the countdown and Focus Gate still gets the right duration.
     TOTAL_DURATION=$REMAINING
     START_TIME=$NOW
     PAUSED=0
