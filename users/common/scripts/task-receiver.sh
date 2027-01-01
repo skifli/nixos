@@ -16,7 +16,7 @@ FONT_SIZE="${FONT_SIZE_APPLICATIONS:-11}"
 # Cheap liveness probe that does not touch the NFS mount. A stat on a dead
 # mount enters uninterruptible sleep, so use a TCP connect with a timeout.
 nfs_reachable() {
-    timeout 2 bash -c "exec 3<>/dev/tcp/$NFS_HOST/2049" 2>/dev/null
+    nc -z -w 2 "$NFS_HOST" 2049 >/dev/null 2>&1
 }
 
 # The state dir is on NFS-backed shared storage. When the NFS is offline
@@ -40,6 +40,7 @@ mkdir -p "$QUEUE_DIR" "$LOGS_DIR"
 # not kill the receiver if this happens.
 notify-send -e -a "Task receiver" -i "$HOME/.local/share/misc/nix-snowflake-rainbow.svg" -u low -t 2500 "Task receiver started" "Listening for tasks..." || true
 echo "Listening for queued tasks..."
+shopt -s nullglob
 
 while true; do
     # Probe before every NFS access. Without this, a dead server makes the
@@ -51,15 +52,16 @@ while true; do
         continue
     fi
 
-    shopt -s nullglob
     TASKS=("$QUEUE_DIR"/*.task)
 
     NEXT_TASK=""
     for f in "${TASKS[@]}"; do
-        if grep -q 'STATUS="pending"' "$f"; then
-            NEXT_TASK="$f"
-            break
-        fi
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            if [[ "$line" == 'STATUS="pending"' ]]; then
+                NEXT_TASK="$f"
+                break 2
+            fi
+        done < "$f"
     done
 
     if [ -n "$NEXT_TASK" ] && [ -f "$NEXT_TASK" ]; then
