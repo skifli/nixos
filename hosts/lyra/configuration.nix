@@ -10,6 +10,10 @@
     ./boot-trim.nix
   ];
 
+  # Spread hardware interrupts across cores; xHCI and Wi-Fi IRQs otherwise
+  # concentrate on CPU0.
+  services.irqbalance.enable = true;
+
   networking = {
     # Pin Wi-Fi power save off. The driver default is already off, but this makes it
     # survive kernel changes / flake updates.
