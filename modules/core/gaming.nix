@@ -9,6 +9,6 @@ _: {
   # the FydeTab Duo kernel does not.
   services.scx-loader = {
     enable = true;
-    config.default_sched = "scx_rustland";
+    config.default_sched = "scx_bpfland";
   };
 }
