@@ -215,11 +215,4 @@ in
   };
 
   systemd.services.accounts-daemon.after = [ "systemd-logind.service" ];
-
-  # Bound persistent journal storage. At recent logging rates this retains
-  # roughly two weeks, and 64M files keep rotation chunks modest for eMMC.
-  services.journald.settings.Journal = {
-    SystemMaxUse = "1G";
-    SystemMaxFileSize = "64M";
-  };
 }

@@ -82,6 +82,15 @@ in
         // commonHostVars.sessionVariables;
     }
 
+    # Bound persistent journal storage to avoid unbounded growth. 64M files
+    # keep rotation chunks modest, which especially matters on eMMC.
+    {
+      services.journald.settings.Journal = {
+        SystemMaxUse = "1G";
+        SystemMaxFileSize = "64M";
+      };
+    }
+
     # Theme switches activate a system generation while the session is live.
     # Let their logind delay inhibitor hold off shutdown long enough for a slow
     # activation to finish (fydetabduo cold activation has taken about 14s).
