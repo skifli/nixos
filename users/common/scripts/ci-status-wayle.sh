@@ -156,31 +156,72 @@ get_repo_runs() {
 }
 
 load_all_runs() {
-    local repo runs tagged max_parallel files file
+    local repo runs max_parallel file now cutoff mtime path cache_file
+    local fresh_repos_json
+    local -a fresh_repos=() fresh_files=() stale_repos=() files=()
+    local -A cache_mtime=()
     REPOS_JSON=$(get_user_repos)
     max_parallel="${CI_STATUS_PARALLEL:-10}"
 
     rm -f "$STATE_DIR"/tagged_*.json
+
+    # Most polls have every per-repo cache still fresh. Stat all caches in one
+    # go and merge them with one jq invocation instead of spawning a subshell,
+    # stat, validation jq, cat and tagging jq for each of ~70 repos every
+    # minute. Only stale caches take the concurrent GitHub fetch path.
+    printf -v now '%(%s)T' -1
+    cutoff=$(( now - RUN_CACHE_TTL ))
+    while IFS=' ' read -r mtime path; do
+        [[ -n "$path" ]] && cache_mtime["$path"]=$mtime
+    done < <(stat -c '%Y %n' "$STATE_DIR"/cache_*.json 2>/dev/null || true)
+
     while IFS= read -r repo; do
         [[ -z "$repo" ]] && continue
-        # One GitHub request per repo, throttled to max_parallel at a time.
-        while (( $(jobs -rp | wc -l) >= max_parallel )); do
-            wait -n || true
-        done
-        (
-            runs=$(get_repo_runs "$repo")
-            jq --arg repo "$repo" 'map(. + {repository: $repo})' <<<"$runs" \
-                > "$STATE_DIR/tagged_${repo//\//_}.json"
-        ) &
+        cache_file="$STATE_DIR/cache_${repo//\//_}.json"
+        mtime="${cache_mtime[$cache_file]:-}"
+        if (( ! FORCE_REFRESH )) && [[ -n "$mtime" ]] && (( mtime > cutoff )); then
+            fresh_repos+=("$repo")
+            fresh_files+=("$cache_file")
+        else
+            stale_repos+=("$repo")
+        fi
     done < <(jq -r '.[]' <<<"$REPOS_JSON")
-    wait
 
-    files=()
-    while IFS= read -r -d '' file; do
-        files+=("$file")
-    done < <(find "$STATE_DIR" -maxdepth 1 -name 'tagged_*.json' -print0)
+    if (( ${#stale_repos[@]} > 0 )); then
+        for repo in "${stale_repos[@]}"; do
+            # One GitHub request per repo, throttled to max_parallel at a time.
+            while (( $(jobs -rp | wc -l) >= max_parallel )); do
+                wait -n || true
+            done
+            (
+                runs=$(get_repo_runs "$repo")
+                jq --arg repo "$repo" 'map(. + {repository: $repo})' <<<"$runs" \
+                    > "$STATE_DIR/tagged_${repo//\//_}.json"
+            ) &
+        done
+        wait
+    fi
+
+    if (( ${#fresh_files[@]} > 0 )); then
+        fresh_repos_json=$(jq -cn --args '$ARGS.positional' "${fresh_repos[@]}")
+        if ! jq -cs --argjson repos "$fresh_repos_json" \
+            '[range(0; length) as $i | .[$i][] | . + {repository: $repos[$i]}]' \
+            "${fresh_files[@]}" > "$STATE_DIR/tagged_fresh.json"; then
+            # Unexpected corrupt cache: repair via the normal fetch/validate path.
+            rm -f "$STATE_DIR/tagged_fresh.json"
+            for repo in "${fresh_repos[@]}"; do
+                runs=$(get_repo_runs "$repo")
+                jq --arg repo "$repo" 'map(. + {repository: $repo})' <<<"$runs" \
+                    > "$STATE_DIR/tagged_${repo//\//_}.json"
+            done
+        fi
+    fi
+
+    for file in "$STATE_DIR"/tagged_*.json; do
+        [[ -f "$file" ]] && files+=("$file")
+    done
     if (( ${#files[@]} > 0 )); then
-        ALL_RUNS_JSON=$(jq -s 'flatten' "${files[@]}")
+        ALL_RUNS_JSON=$(jq -cs 'add // []' "${files[@]}")
     else
         ALL_RUNS_JSON='[]'
     fi
@@ -325,92 +366,78 @@ notify_run_transitions() {
         end
     ' <<<"$tracked")
 
-    start_events='[]'
-
-    while IFS= read -r run; do
-        id=$(jq -r '.databaseId | tostring' <<<"$run")
-        repo=$(jq -r '.repository // "unknown repository"' <<<"$run")
-        workflow=$(jq -r '.workflowName // "GitHub Actions"' <<<"$run")
-        title=$(jq -r '.displayTitle // .headBranch // "Workflow run"' <<<"$run")
-        status=$(jq -r '.status // ""' <<<"$run")
-        conclusion=$(jq -r '.conclusion // ""' <<<"$run")
-        sha=$(jq -r '.headSha // ""' <<<"$run")
-
-        if jq -e --arg id "$id" 'index($id) != null' <<<"$ack_json" >/dev/null; then
-            tracked=$(jq --arg id "$id" 'del(.[$id])' <<<"$tracked")
-            continue
-        fi
-
-        previous=$(jq -r --arg id "$id" '.[$id].state // ""' <<<"$tracked")
-
-        if [[ -z "$previous" ]]; then
-            if [[ -n "$conclusion" ]]; then
-                # Discovered already finished: don't announce a start, just
-                # queue it for the grouped result notification.
-                tracked=$(jq --arg id "$id" --arg repo "$repo" --arg workflow "$workflow" \
-                    --arg title "$title" --arg sha "$sha" --arg state "finished:$conclusion" --arg now "$now_iso" \
-                    '.[$id] = {state: $state, repo: $repo, workflow: $workflow, title: $title, sha: $sha, seenAt: $now, finishedAt: $now, notified: false}' \
-                    <<<"$tracked")
-            else
-                if [[ "$initialized" == "true" ]]; then
-                    start_events=$(jq -cn --argjson events "$start_events" --arg id "$id" --arg repo "$repo" --arg sha "$sha" \
-                        --arg workflow "$workflow" --arg title "$title" \
-                        '$events + [{id: $id, repo: $repo, sha: $sha, workflow: $workflow, title: $title}]')
-                fi
-                tracked=$(jq --arg id "$id" --arg repo "$repo" --arg workflow "$workflow" \
-                    --arg title "$title" --arg sha "$sha" --arg state "${status:-queued}" --arg now "$now_iso" \
-                    '.[$id] = {state: $state, repo: $repo, workflow: $workflow, title: $title, sha: $sha, seenAt: $now, notified: false}' \
-                    <<<"$tracked")
-            fi
-            continue
-        fi
-
-        if [[ -n "$conclusion" && "$previous" != finished:* ]]; then
-            tracked=$(jq --arg id "$id" --arg state "finished:$conclusion" --arg sha "$sha" --arg now "$now_iso" \
-                '.[$id] |= ((. // {}) + {state: $state, sha: $sha, seenAt: $now, finishedAt: $now})' \
-                <<<"$tracked")
-        elif [[ -n "$conclusion" ]]; then
-            # Cached runs may have been fetched before headSha was requested;
-            # keep it current so the grouped notification can find its peers.
-            if [[ -n "$sha" ]]; then
-                tracked=$(jq --arg id "$id" --arg sha "$sha" '.[$id].sha = $sha' <<<"$tracked")
-            fi
-        else
-            # Queued/running transitions are quiet; they only affect grouping.
-            tracked=$(jq --arg id "$id" --arg state "${status:-queued}" --arg sha "$sha" --arg now "$now_iso" \
-                '.[$id] |= ((. // {}) + {state: $state, sha: $sha, seenAt: $now})' \
-                <<<"$tracked")
-        fi
-    done < <(jq -c --argjson cutoff "$CUTOFF" 'map(select((.createdAt | fromdateiso8601) >= $cutoff))[]' <<<"$ALL_RUNS_JSON")
-
-    # First ever poll, or first poll after a long gap (new shell/session):
-    # don't replay history, but keep watching runs that are still in flight
-    # so their result is announced later.
-    if [[ "$initialized" != "true" || "$new_session" == "1" ]]; then
-        tracked=$(jq -c '
-            with_entries(
-              if (.key | startswith("_")) then .
-              else .value.notified = ((.value.state // "") | startswith("finished:"))
+    # Apply run state transitions in one jq pass. The previous per-run loop
+    # spawned several jq processes for every run on every 60s poll, which meant
+    # thousands of forks per minute once a few hundred runs were tracked.
+    notify_result=$(jq -c \
+        --slurpfile tracked <(printf '%s' "$tracked") \
+        --argjson ack "$ack_json" \
+        --argjson mute "$MUTE_WORKFLOWS_JSON" \
+        --argjson cutoff "$CUTOFF" \
+        --arg initialized "$initialized" \
+        --argjson new_session "$new_session" \
+        --arg now "$now_iso" \
+        '
+        . as $runs
+        | ($tracked[0]) as $tracked_initial
+        | reduce (
+            $runs[]
+            | select((.createdAt | fromdateiso8601) >= $cutoff)
+        ) as $run (
+            {tracked: $tracked_initial, start_events: []};
+            ($run.databaseId | tostring) as $id
+            | if ($ack | index($id)) != null then
+                .tracked |= del(.[$id])
+              else
+                ($run.repository // "unknown repository") as $repo
+                | ($run.workflowName // "GitHub Actions") as $workflow
+                | ($run.displayTitle // $run.headBranch // "Workflow run") as $title
+                | ($run.status // "") as $status
+                | ($run.conclusion // "") as $conclusion
+                | ($run.headSha // "") as $sha
+                | (.tracked[$id].state // "") as $previous
+                | if $previous == "" then
+                    if $conclusion != "" then
+                        .tracked[$id] = {state: ("finished:" + $conclusion), repo: $repo, workflow: $workflow, title: $title, sha: $sha, seenAt: $now, finishedAt: $now, notified: false}
+                      else
+                        .start_events += (if $initialized == "true" then [{id: $id, repo: $repo, sha: $sha, workflow: $workflow, title: $title}] else [] end)
+                        | .tracked[$id] = {state: (if $status != "" then $status else "queued" end), repo: $repo, workflow: $workflow, title: $title, sha: $sha, seenAt: $now, notified: false}
+                      end
+                    elif ($conclusion != "") and (($previous | startswith("finished:")) | not) then
+                      .tracked[$id] |= ((. // {}) + {state: ("finished:" + $conclusion), sha: $sha, seenAt: $now, finishedAt: $now})
+                    elif $conclusion != "" then
+                      (if $sha != "" then .tracked[$id].sha = $sha else . end)
+                    else
+                      .tracked[$id] |= ((. // {}) + {state: (if $status != "" then $status else "queued" end), sha: $sha, seenAt: $now})
+                    end
               end
-            )
-        ' <<<"$tracked")
-    else
-        # Muted workflows never announce starts or results; mark finished
-        # entries handled now so they do not linger in the notification queue.
-        tracked=$(jq -c --argjson mute "$MUTE_WORKFLOWS_JSON" '
-            with_entries(
-              if (.key | startswith("_")) then .
-              else .value |= (
-                if ((.state // "") | startswith("finished:"))
-                   and (((.workflow // "") as $w | ($mute | index($w))) != null)
-                then .notified = true
-                else .
+        )
+        | .tracked |= (
+            if ($initialized != "true") or ($new_session == 1) then
+              with_entries(
+                if (.key | startswith("_")) then .
+                else .value |= (.notified = (((.state // "") | startswith("finished:"))))
                 end
               )
-              end
-            )
-        ' <<<"$tracked")
+            else
+              with_entries(
+                if (.key | startswith("_")) then .
+                else .value |= (
+                  if (((.state // "") | startswith("finished:"))
+                      and (((.workflow // "") as $w | ($mute | index($w))) != null))
+                  then .notified = true
+                  else .
+                  end
+                )
+                end
+              )
+            end
+        )
+        ' <<<"$ALL_RUNS_JSON")
+    tracked=$(jq -c '.tracked' <<<"$notify_result")
+    start_events=$(jq -c '.start_events' <<<"$notify_result")
 
+    if [[ "$initialized" == "true" && "$new_session" != "1" ]]; then
         # One grouped notification per commit when workflows start.
         while IFS= read -r payload; do
             notify_ci "$(jq -r '.repo' <<<"$payload")" "$(jq -r '.summary' <<<"$payload")" "$(jq -r '.body' <<<"$payload")"
