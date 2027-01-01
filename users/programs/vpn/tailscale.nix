@@ -105,32 +105,6 @@ in
   systemd.network.wait-online.enable = false;
   boot.initrd.systemd.network.wait-online.enable = false;
 
-  systemd.services.tailscale-taildrop = {
-    description = "Receive Taildrop files into Downloads";
-    wantedBy = [ "multi-user.target" ];
-    wants = [ "tailscaled.service" ];
-    after = [
-      "tailscaled.service"
-      "local-fs.target"
-    ];
-    unitConfig = {
-      RequiresMountsFor = [ "/home/${userVars.username}" ];
-    };
-    serviceConfig = {
-      Type = "simple";
-      Group = "users";
-      UMask = "0002";
-      ExecStartPre = [
-        "${pkgs.coreutils}/bin/mkdir -p /home/${userVars.username}/Downloads/Taildrop"
-        "${pkgs.coreutils}/bin/chown ${userVars.username}:users /home/${userVars.username}/Downloads/Taildrop"
-        "${pkgs.coreutils}/bin/chmod 2775 /home/${userVars.username}/Downloads/Taildrop"
-      ];
-      ExecStart = "${config.services.tailscale.package}/bin/tailscale file get --loop --conflict=rename /home/${userVars.username}/Downloads/Taildrop";
-      Restart = "on-failure";
-      RestartSec = "30s";
-    };
-  };
-
   home-manager.users.${userVars.username} = { lib, ... }: {
     home.file.".local/share/kio/servicemenus/taildrop-send.desktop" = {
       text = ''
@@ -146,6 +120,25 @@ in
         Exec=${taildropSend}/bin/taildrop-send %F
       '';
       executable = true;
+    };
+
+    systemd.user.services.tailscale-taildrop = {
+      Unit = {
+        Description = "Receive Taildrop files into Downloads";
+        PartOf = [ "graphical-session.target" ];
+        After = [ "graphical-session.target" ];
+      };
+      Service = {
+        Type = "simple";
+        UMask = "0002";
+        ExecStartPre = [
+          "${pkgs.coreutils}/bin/mkdir -p %h/Downloads/Taildrop"
+        ];
+        ExecStart = "${config.services.tailscale.package}/bin/tailscale file get --loop --conflict=rename %h/Downloads/Taildrop";
+        Restart = "on-failure";
+        RestartSec = "30s";
+      };
+      Install.WantedBy = [ "graphical-session.target" ];
     };
 
     systemd.user.services.ktailctl = {
