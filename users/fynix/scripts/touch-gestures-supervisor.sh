@@ -17,12 +17,16 @@ set -u
 
 ORIGINAL=/dev/input/himax-touchscreen
 ARBITRATED=/dev/input/himax-touchscreen-arbitrated
+ROTATE_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/niri-rotate/transform"
 LAUNCHER=${TOUCH_GESTURES_LAUNCHER:-vicinae}
 
 lisgd_pid=""
 hold_pid=""
 current_device=""
 current_orientation=""
+selected_device=""
+selected_transform=""
+selected_orientation=""
 
 log() {
   printf 'touch-gestures: %s\n' "$*" >&2
@@ -47,44 +51,38 @@ find_niri_socket() {
 
 find_arbitrated() {
   if [ -r "$ARBITRATED" ]; then
-    printf '%s\n' "$ARBITRATED"
+    selected_device="$ARBITRATED"
     return 0
   fi
 
   # The uinput clone has no stable /dev/input symlink, so look up its event
-  # node by the name the arbitration daemon gives it.
-  local event
-  event=$(
-    awk '
-      /^N: Name="himax-touchscreen-arbitrated"$/ { found = 1; next }
-      found && /^H: Handlers=/ {
-        for (i = 1; i <= NF; i++) {
-          if ($i ~ /^event[0-9]+$/) {
-            print $i
-            exit
-          }
-        }
-      }
-      found && /^$/ { exit }
-    ' /proc/bus/input/devices
-  )
-
-  if [ -n "$event" ] && [ -r "/dev/input/$event" ]; then
-    printf '/dev/input/%s\n' "$event"
-    return 0
-  fi
+  # node by the name the arbitration daemon gives it. Read sysfs with bash
+  # builtins instead of forking awk every second.
+  local path name event
+  for path in /sys/class/input/event*/device/name; do
+    [ -r "$path" ] || continue
+    name=""
+    IFS= read -r name < "$path" || [ -n "$name" ] || continue
+    if [ "$name" = "himax-touchscreen-arbitrated" ]; then
+      event=${path%/device/name}
+      event=/dev/input/${event##*/}
+      if [ -r "$event" ]; then
+        selected_device="$event"
+        return 0
+      fi
+    fi
+  done
 
   return 1
 }
 
 pick_device() {
-  if device=$(find_arbitrated); then
-    printf '%s\n' "$device"
+  if find_arbitrated; then
     return 0
   fi
 
   if [ -r "$ORIGINAL" ]; then
-    printf '%s\n' "$ORIGINAL"
+    selected_device="$ORIGINAL"
     return 0
   fi
 
@@ -92,20 +90,39 @@ pick_device() {
 }
 
 get_transform() {
+  # niri-rotate maintains this state file whenever it changes the output
+  # transform, so avoid spawning niri + jq every second. Fall back to querying
+  # niri if the daemon has not written it yet.
+  local value=""
+  if [ -r "$ROTATE_STATE" ]; then
+    IFS= read -r value < "$ROTATE_STATE" || true
+  fi
+  if [ -n "$value" ]; then
+    selected_transform="$value"
+    return 0
+  fi
+
   find_niri_socket || return 1
-  "$TOUCH_GESTURES_NIRI" msg --json outputs 2>/dev/null \
-    | "$TOUCH_GESTURES_JQ" -r '."DSI-1".logical.transform // empty'
+  value=$(
+    "$TOUCH_GESTURES_NIRI" msg --json outputs 2>/dev/null \
+      | "$TOUCH_GESTURES_JQ" -r '."DSI-1".logical.transform // empty'
+  )
+  if [ -n "$value" ]; then
+    selected_transform="$value"
+    return 0
+  fi
+  return 1
 }
 
 transform_to_orientation() {
   case "$1" in
-    normal) printf '0\n' ;;
-    90) printf '3\n' ;;
-    180) printf '2\n' ;;
-    270) printf '1\n' ;;
+    normal) selected_orientation=0 ;;
+    90) selected_orientation=3 ;;
+    180) selected_orientation=2 ;;
+    270) selected_orientation=1 ;;
     *)
       log "unknown transform '$1', assuming normal"
-      printf '0\n'
+      selected_orientation=0
       ;;
   esac
 }
@@ -160,19 +177,22 @@ on_exit() {
 trap on_exit TERM INT
 
 while :; do
-  if ! device=$(pick_device); then
+  if ! pick_device; then
     log "waiting for a touchscreen"
     sleep 1
     continue
   fi
+  device=$selected_device
 
-  if ! transform=$(get_transform); then
+  if ! get_transform; then
     log "waiting for niri output transform"
     sleep 1
     continue
   fi
+  transform=$selected_transform
 
-  orientation=$(transform_to_orientation "$transform")
+  transform_to_orientation "$transform"
+  orientation=$selected_orientation
 
   if [ "$device" != "$current_device" ] || [ "$orientation" != "$current_orientation" ]; then
     stop_children

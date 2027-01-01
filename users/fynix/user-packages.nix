@@ -62,7 +62,7 @@ in
           {
             id = "stylus-touch";
             mode = "poll";
-            interval-ms = 1000;
+            interval-ms = 5000;
             command = ''
               systemctl --user is-active --quiet stylus-touch-arbitration.service && printf '{"state":"On"}' || printf '{"state":"Off"}'
             '';
@@ -360,6 +360,7 @@ in
             pkgs.coreutils
             pkgs.gnugrep
             pkgs.niri
+            pkgs.jq
             pkgs.iio-sensor-proxy
           ]
         }:/run/current-system/sw/bin:/etc/profiles/per-user/${userVars.username}/bin";
@@ -419,6 +420,15 @@ in
                               # activation can never move it aside and leave niri
                               # with a missing include (see extraConfig above).
                               LIVE_OVERRIDE="$HOME/.config/niri/input-override-live.kdl"
+                              ROTATE_STATE_DIR="''${XDG_STATE_HOME:-$HOME/.local/state}/niri-rotate"
+                              ROTATE_STATE_FILE="$ROTATE_STATE_DIR/transform"
+                              mkdir -p "$ROTATE_STATE_DIR"
+
+                              set_transform_state() {
+                                local tmp="$ROTATE_STATE_FILE.tmp"
+                                printf '%s\n' "$1" > "$tmp"
+                                mv -f "$tmp" "$ROTATE_STATE_FILE"
+                              }
 
                               write_input_override() {
                                 local matrix="$1"
@@ -445,7 +455,9 @@ in
                                 matrix=$(get_calibration "$transform") || return 0
                                 write_input_override "$matrix"
 
-                                niri msg output DSI-1 transform "$transform" 2>/dev/null || true
+                                if niri msg output DSI-1 transform "$transform" 2>/dev/null; then
+                                  set_transform_state "$transform"
+                                fi
                                 niri msg action load-config-file 2>/dev/null || true
 
                                 # awww renders the wallpaper once for the landscape
@@ -465,6 +477,14 @@ in
                               # default that the Home Manager fallback also uses.
                               if [ ! -e "$LIVE_OVERRIDE" ]; then
                                 write_input_override "$(get_calibration normal)"
+                              fi
+
+                              # Seed the transform state read by touch-gestures-supervisor
+                              # with niri's actual current transform (output transforms are
+                              # runtime state and reset when niri restarts).
+                              CURRENT_TRANSFORM=$(niri msg --json outputs 2>/dev/null | "${pkgs.jq}/bin/jq" -r '."DSI-1".logical.transform // empty' || true)
+                              if [ -n "$CURRENT_TRANSFORM" ]; then
+                                set_transform_state "$CURRENT_TRANSFORM"
                               fi
 
                               echo "niri-rotate: starting monitor-sensor (socket=$NIRI_SOCKET)..."
