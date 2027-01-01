@@ -544,7 +544,8 @@ in
     gsd-color = {
       Unit = {
         Description = "GNOME Settings Daemon - Color plugin";
-        After = [ "xdg-desktop-portal.service" ];
+        PartOf = [ "graphical-session.target" ];
+        After = [ "graphical-session.target" "xdg-desktop-portal.service" ];
         Wants = [ "xdg-desktop-portal.service" ];
       };
       Service = {
