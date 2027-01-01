@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Wayle GitHub Actions status, notifications, and run menu.
-# Requires: gh authenticated with access to the user's repositories.
+# Requires: gh authenticated with access to the user's repositories, curl 8.3+, Python 3.12+, jq.
 
 set -euo pipefail
 
@@ -8,6 +8,7 @@ STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/ci-status"
 REPO_CACHE_FILE="$STATE_DIR/repos.json"
 REPO_FILTER_FILE="$STATE_DIR/repos.filter"
 ALL_RUNS_FILE="$STATE_DIR/all-runs.json"
+RUN_LOADER="$(dirname -- "$0")/ci-status-runs.py"
 ACK_FILE="$STATE_DIR/acknowledged.json"
 WATCH_FILE="$STATE_DIR/watched-runs.json"
 OUTPUT_FILE="$STATE_DIR/last-output.txt"
@@ -15,15 +16,10 @@ AUTH_STATE_FILE="$STATE_DIR/github-auth-state"
 LOCK_FILE="$STATE_DIR/refresh.lock"
 ACK_LOCK_FILE="$STATE_DIR/acknowledged.lock"
 GITHUB_ICON="$HOME/.local/share/misc/github-icon.svg"
-mkdir -p "$STATE_DIR"
+[[ -d "$STATE_DIR" ]] || mkdir -p "$STATE_DIR"
 
-MAX_RUNS_PER_REPO="${CI_STATUS_MAX_RUNS:-20}"
 MAX_AGE_DAYS="${CI_STATUS_MAX_AGE_DAYS:-14}"
 REPO_CACHE_TTL="${CI_STATUS_REPO_CACHE_TTL:-3600}"
-# A 60s TTL over a large org scan burns through GitHub's 5,000 requests/hour
-# quota (~240 repos x 60 polls/hour = 14,400 requests). Five minutes keeps a
-# full scan comfortably below the limit while still feeling live.
-RUN_CACHE_TTL="${CI_STATUS_RUN_CACHE_TTL:-300}"
 NOTIFY_BATCH_GRACE="${CI_STATUS_BATCH_GRACE:-180}"
 # Comma-separated workflow names whose notifications are fully muted
 # (starts and all results). Unset means every notification notifies.
@@ -33,14 +29,12 @@ MUTE_WORKFLOWS_JSON=$(jq -cn --arg list "$MUTE_WORKFLOWS" '
 ')
 # CI_STATUS_ORGS (unset) scans every organisation the account belongs to.
 # Set it to a comma-separated list of organisations to restrict the scan.
-REPO_PARALLELISM="${CI_STATUS_PARALLEL:-10}"
 ACTION="${1:-status}"
-FORCE_REFRESH=0
 
 # Keep refresh and notification state serialised. Menus read the last atomic
 # snapshot so opening one never waits for GitHub's API.
-exec 9>"$LOCK_FILE"
-exec 8>"$ACK_LOCK_FILE"
+exec 9>>"$LOCK_FILE"
+exec 8>>"$ACK_LOCK_FILE"
 if [[ "$ACTION" == "status-menu" || "$ACTION" == "open" ]]; then
     : # These actions use cached data and must stay responsive during a refresh.
 elif [[ "$ACTION" == "status" || "$ACTION" == "ack-menu" ]]; then
@@ -72,7 +66,7 @@ ensure_json_file() {
 cache_is_fresh() {
     local path="$1" ttl="$2" age
     [[ -f "$path" ]] || return 1
-    age=$(( $(date +%s) - $(stat -c %Y "$path" 2>/dev/null || echo 0) ))
+    age=$(( EPOCHSECONDS - $(stat -c %Y "$path" 2>/dev/null || echo 0) ))
     (( age < ttl ))
 }
 
@@ -83,7 +77,7 @@ get_user_repos() {
     local user_repos org_repos org_list all_repos current_filter cached_filter
     current_filter="${CI_STATUS_ORGS:-__all__}"
     cached_filter=$(cat "$REPO_FILTER_FILE" 2>/dev/null || true)
-    if (( ! FORCE_REFRESH )) && [[ "$cached_filter" == "$current_filter" ]] \
+    if [[ "$ACTION" != "refresh" && "$cached_filter" == "$current_filter" ]] \
         && cache_is_fresh "$REPO_CACHE_FILE" "$REPO_CACHE_TTL" \
         && jq -e 'type == "array"' "$REPO_CACHE_FILE" >/dev/null 2>&1; then
         cat "$REPO_CACHE_FILE"
@@ -134,124 +128,21 @@ get_user_repos() {
     fi
 }
 
-get_repo_runs() {
-    local repo="$1" cache_file="$STATE_DIR/cache_${1//\//_}.json" fetched
-    if (( ! FORCE_REFRESH )) && cache_is_fresh "$cache_file" "$RUN_CACHE_TTL" \
-        && jq -e 'type == "array"' "$cache_file" >/dev/null 2>&1; then
-        cat "$cache_file"
-        return
-    fi
-
-    if fetched=$(gh run list --repo "$repo" --limit "$MAX_RUNS_PER_REPO" \
-        --json databaseId,conclusion,status,headBranch,headSha,createdAt,url,displayTitle,workflowName 2>/dev/null) \
-        && jq -e 'type == "array"' <<<"$fetched" >/dev/null 2>&1; then
-        printf '%s\n' "$fetched" | atomic_write "$cache_file"
-        printf '%s\n' "$fetched"
-    elif [[ -f "$cache_file" ]] && jq -e 'type == "array"' "$cache_file" >/dev/null 2>&1; then
-        # Keep the last good data if GitHub is temporarily unavailable.
-        cat "$cache_file"
-    else
-        printf '[]\n'
-    fi
-}
-
 load_all_runs() {
-    local repo runs max_parallel file now cutoff mtime path cache_file
-    local fresh_repos_json
-    local -a fresh_repos=() fresh_files=() stale_repos=() files=()
-    local -A cache_mtime=()
     REPOS_JSON=$(get_user_repos)
-    max_parallel="${CI_STATUS_PARALLEL:-10}"
-
-    rm -f "$STATE_DIR"/tagged_*.json
-
-    # Most polls have every per-repo cache still fresh. Stat all caches in one
-    # go and merge them with one jq invocation instead of spawning a subshell,
-    # stat, validation jq, cat and tagging jq for each of ~70 repos every
-    # minute. Only stale caches take the concurrent GitHub fetch path.
-    printf -v now '%(%s)T' -1
-    cutoff=$(( now - RUN_CACHE_TTL ))
-    while IFS=' ' read -r mtime path; do
-        [[ -n "$path" ]] && cache_mtime["$path"]=$mtime
-    done < <(stat -c '%Y %n' "$STATE_DIR"/cache_*.json 2>/dev/null || true)
-
-    while IFS= read -r repo; do
-        [[ -z "$repo" ]] && continue
-        cache_file="$STATE_DIR/cache_${repo//\//_}.json"
-        mtime="${cache_mtime[$cache_file]:-}"
-        if (( ! FORCE_REFRESH )) && [[ -n "$mtime" ]] && (( mtime > cutoff )); then
-            fresh_repos+=("$repo")
-            fresh_files+=("$cache_file")
-        else
-            stale_repos+=("$repo")
-        fi
-    done < <(jq -r '.[]' <<<"$REPOS_JSON")
-
-    if (( ${#stale_repos[@]} > 0 )); then
-        for repo in "${stale_repos[@]}"; do
-            # One GitHub request per repo, throttled to max_parallel at a time.
-            while (( $(jobs -rp | wc -l) >= max_parallel )); do
-                wait -n || true
-            done
-            (
-                runs=$(get_repo_runs "$repo")
-                jq --arg repo "$repo" 'map(. + {repository: $repo})' <<<"$runs" \
-                    > "$STATE_DIR/tagged_${repo//\//_}.json"
-            ) &
-        done
-        wait
-    fi
-
-    if (( ${#fresh_files[@]} > 0 )); then
-        fresh_repos_json=$(jq -cn --args '$ARGS.positional' "${fresh_repos[@]}")
-        if ! jq -cs --argjson repos "$fresh_repos_json" \
-            '[range(0; length) as $i | .[$i][] | . + {repository: $repos[$i]}]' \
-            "${fresh_files[@]}" > "$STATE_DIR/tagged_fresh.json"; then
-            # Unexpected corrupt cache: repair via the normal fetch/validate path.
-            rm -f "$STATE_DIR/tagged_fresh.json"
-            for repo in "${fresh_repos[@]}"; do
-                runs=$(get_repo_runs "$repo")
-                jq --arg repo "$repo" 'map(. + {repository: $repo})' <<<"$runs" \
-                    > "$STATE_DIR/tagged_${repo//\//_}.json"
-            done
-        fi
-    fi
-
-    for file in "$STATE_DIR"/tagged_*.json; do
-        [[ -f "$file" ]] && files+=("$file")
-    done
-    if (( ${#files[@]} > 0 )); then
-        ALL_RUNS_JSON=$(jq -cs 'add // []' "${files[@]}")
-    else
-        ALL_RUNS_JSON='[]'
-    fi
-    printf '%s\n' "$ALL_RUNS_JSON" | atomic_write "$ALL_RUNS_FILE"
+    ALL_RUNS_JSON=$(python3 "$RUN_LOADER" "$STATE_DIR" "$ACTION" <<<"$REPOS_JSON")
 }
 
 load_cached_runs() {
-    local repo cache_file runs tagged
-    ALL_RUNS_JSON='[]'
     REPOS_JSON='[]'
-
-    if [[ -f "$ALL_RUNS_FILE" ]] && jq -e 'type == "array"' "$ALL_RUNS_FILE" >/dev/null 2>&1; then
-        ALL_RUNS_JSON=$(cat "$ALL_RUNS_FILE")
-        REPOS_JSON=$(cat "$REPO_CACHE_FILE" 2>/dev/null || printf '[]\n')
-        return
-    fi
-
-    # Migrate existing per-repository caches into the combined snapshot without
-    # making the first menu click perform network requests.
     if [[ -f "$REPO_CACHE_FILE" ]] && jq -e 'type == "array"' "$REPO_CACHE_FILE" >/dev/null 2>&1; then
-        REPOS_JSON=$(cat "$REPO_CACHE_FILE")
-        while IFS= read -r repo; do
-            [[ -z "$repo" ]] && continue
-            cache_file="$STATE_DIR/cache_${repo//\//_}.json"
-            [[ -f "$cache_file" ]] || continue
-            jq -e 'type == "array"' "$cache_file" >/dev/null 2>&1 || continue
-            runs=$(cat "$cache_file")
-            tagged=$(jq --arg repo "$repo" 'map(. + {repository: $repo})' <<<"$runs")
-            ALL_RUNS_JSON=$(jq -cn --argjson left "$ALL_RUNS_JSON" --argjson right "$tagged" '$left + $right')
-        done < <(jq -r '.[]' <<<"$REPOS_JSON")
+        REPOS_JSON=$(<"$REPO_CACHE_FILE")
+    fi
+    if [[ -f "$ALL_RUNS_FILE" ]] && jq -e 'type == "array"' "$ALL_RUNS_FILE" >/dev/null 2>&1; then
+        ALL_RUNS_JSON=$(<"$ALL_RUNS_FILE")
+    else
+        # Reconstruct a missing snapshot without blocking the menu on GitHub.
+        ALL_RUNS_JSON=$(python3 "$RUN_LOADER" "$STATE_DIR" cached <<<"$REPOS_JSON")
     fi
 }
 
@@ -334,65 +225,57 @@ ack_workflow_group() {
     done
 }
 
-CUTOFF=$(( $(date +%s) - MAX_AGE_DAYS * 86400 ))
+CUTOFF=$(( EPOCHSECONDS - MAX_AGE_DAYS * 86400 ))
 
 notify_run_transitions() {
-    local ack_json tracked initialized run id repo workflow title conclusion status previous sha
-    local now_iso start_events group all_terminal oldest_finished finished_epoch now_epoch payload
-    local last_poll new_session=0 now_epoch_session
-    ack_json=$(cat "$ACK_FILE")
-    tracked=$(jq -c 'if type == "object" then . else {} end' "$WATCH_FILE")
-    initialized=$(jq -r '._initialized // false' <<<"$tracked")
+    local tracked repo sha now_iso start_events group all_terminal oldest_finished finished_epoch payload
+    local last_poll new_session=0 changes
+    local -a records
     now_iso=$(date -Is)
     # A long gap between polls means this is a new login/shell session, not a
     # continuation of the previous one. Suppress the backlog on the first poll.
-    now_epoch_session=$(date +%s)
     last_poll=$(stat -c %Y "$WATCH_FILE" 2>/dev/null || echo 0)
-    if [[ "$initialized" == "true" ]] && (( last_poll > 0 && now_epoch_session - last_poll > ${CI_STATUS_SESSION_GAP:-600} )); then
+    if (( last_poll > 0 && EPOCHSECONDS - last_poll > ${CI_STATUS_SESSION_GAP:-600} )); then
         new_session=1
     fi
 
-    # Migrate state from versions that notified per run. Already-finished
-    # entries were announced; anything still running can still notify later.
-    tracked=$(jq -c '
-        if (._notifyVersion // 0) == 2 then .
-        else
-          with_entries(
-            if (.key | startswith("_")) then .
-            else .value |= (. + {notified: ((.state // "") | startswith("finished:"))})
-            end
-          )
-          | ._notifyVersion = 2
-        end
-    ' <<<"$tracked")
-
-    # Apply run state transitions in one jq pass. The previous per-run loop
-    # spawned several jq processes for every run on every 60s poll, which meant
-    # thousands of forks per minute once a few hundred runs were tracked.
-    notify_result=$(jq -c \
-        --slurpfile tracked <(printf '%s' "$tracked") \
-        --argjson ack "$ack_json" \
+    # Read the history once. Only send it back through Bash when it changed or
+    # a pending notification needs its grace period checked (even on a 304).
+    changes=$(jq -c \
+        --slurpfile history "$WATCH_FILE" \
+        --slurpfile acknowledged "$ACK_FILE" \
+        --argjson repos "$REPOS_JSON" \
         --argjson mute "$MUTE_WORKFLOWS_JSON" \
         --argjson cutoff "$CUTOFF" \
-        --arg initialized "$initialized" \
         --argjson new_session "$new_session" \
         --arg now "$now_iso" \
         '
+        def suppress_backlog:
+          with_entries(
+            if (.key | startswith("_")) then .
+            else .value.notified = ((.value.state // "") | startswith("finished:"))
+            end
+          );
+
         . as $runs
-        | ($tracked[0]) as $tracked_initial
+        | $history[0] as $before
+        | ($before._initialized // false) as $initialized
+        | ($initialized and $new_session == 0) as $live
+        # Migrate from per-run notifications without replaying finished runs.
+        | ($before | if ._notifyVersion == 2 then . else suppress_backlog | ._notifyVersion = 2 end) as $initial
         | reduce (
             $runs[]
             | select((.createdAt | fromdateiso8601) >= $cutoff)
         ) as $run (
-            {tracked: $tracked_initial, start_events: []};
+            {tracked: $initial, start_events: [], finished: []};
             ($run.databaseId | tostring) as $id
-            | if ($ack | index($id)) != null then
+            | if ($acknowledged[0] | index($id)) != null then
                 .tracked |= del(.[$id])
               else
                 ($run.repository // "unknown repository") as $repo
                 | ($run.workflowName // "GitHub Actions") as $workflow
                 | ($run.displayTitle // $run.headBranch // "Workflow run") as $title
-                | ($run.status // "") as $status
+                | ($run.status | if . == null or . == "" then "queued" else . end) as $status
                 | ($run.conclusion // "") as $conclusion
                 | ($run.headSha // "") as $sha
                 | (.tracked[$id].state // "") as $previous
@@ -400,44 +283,52 @@ notify_run_transitions() {
                     if $conclusion != "" then
                         .tracked[$id] = {state: ("finished:" + $conclusion), repo: $repo, workflow: $workflow, title: $title, sha: $sha, seenAt: $now, finishedAt: $now, notified: false}
                       else
-                        .start_events += (if $initialized == "true" then [{id: $id, repo: $repo, sha: $sha, workflow: $workflow, title: $title}] else [] end)
-                        | .tracked[$id] = {state: (if $status != "" then $status else "queued" end), repo: $repo, workflow: $workflow, title: $title, sha: $sha, seenAt: $now, notified: false}
+                        .start_events += (if $live then [{id: $id, repo: $repo, sha: $sha, workflow: $workflow, title: $title}] else [] end)
+                        | .tracked[$id] = {state: $status, repo: $repo, workflow: $workflow, title: $title, sha: $sha, seenAt: $now, notified: false}
                       end
                     elif ($conclusion != "") and (($previous | startswith("finished:")) | not) then
                       .tracked[$id] |= ((. // {}) + {state: ("finished:" + $conclusion), sha: $sha, seenAt: $now, finishedAt: $now})
                     elif $conclusion != "" then
-                      (if $sha != "" then .tracked[$id].sha = $sha else . end)
+                      (if $sha != "" and .tracked[$id].sha != $sha then .tracked[$id].sha = $sha else . end)
+                    elif $previous == $status and .tracked[$id].sha == $sha then .
                     else
-                      .tracked[$id] |= ((. // {}) + {state: (if $status != "" then $status else "queued" end), sha: $sha, seenAt: $now})
+                      .tracked[$id] |= ((. // {}) + {state: $status, sha: $sha, seenAt: $now})
                     end
               end
         )
-        | .tracked |= (
-            if ($initialized != "true") or ($new_session == 1) then
-              with_entries(
-                if (.key | startswith("_")) then .
-                else .value |= (.notified = (((.state // "") | startswith("finished:"))))
+        | if $live then
+            reduce (
+              .tracked | to_entries[]
+              | select(.key | startswith("_") | not)
+              | select(.value.notified != true)
+              | select((.value.state // "") | startswith("finished:"))
+            ) as $entry (.;
+              $entry.value as $run
+              | if ($mute | index($run.workflow)) != null then
+                  .tracked[$entry.key].notified = true
+                elif $run.state != "finished:cancelled" and ($repos | index($run.repo)) != null then
+                  .finished += [$run + {id: $entry.key}]
+                else .
                 end
-              )
-            else
-              with_entries(
-                if (.key | startswith("_")) then .
-                else .value |= (
-                  if (((.state // "") | startswith("finished:"))
-                      and (((.workflow // "") as $w | ($mute | index($w))) != null))
-                  then .notified = true
-                  else .
-                  end
-                )
-                end
-              )
-            end
-        )
+            )
+          else .tracked |= suppress_backlog
+          end
+        # An empty first snapshot may be a failed request; do not initialise it.
+        | .tracked._initialized = ($initialized or ($runs | length) > 0)
+        | select(.tracked != $before or .finished != [])
+        | .tracked, .start_events, (.finished | group_by([.repo, .sha])[])
         ' <<<"$ALL_RUNS_JSON")
-    tracked=$(jq -c '.tracked' <<<"$notify_result")
-    start_events=$(jq -c '.start_events' <<<"$notify_result")
 
-    if [[ "$initialized" == "true" && "$new_session" != "1" ]]; then
+    if [[ -z "$changes" ]]; then
+        # The mtime is the session heartbeat, even when every run is unchanged.
+        touch "$WATCH_FILE"
+        return
+    fi
+    # One compact JSON record per line: history, starts, then each finished group.
+    mapfile -t records <<<"$changes"
+    tracked=${records[0]}
+    start_events=${records[1]}
+    if [[ "$start_events" != '[]' ]]; then
         # One grouped notification per commit when workflows start.
         while IFS= read -r payload; do
             notify_ci "$(jq -r '.repo' <<<"$payload")" "$(jq -r '.summary' <<<"$payload")" "$(jq -r '.body' <<<"$payload")"
@@ -463,11 +354,13 @@ notify_run_transitions() {
                 )
               }
         ' <<<"$start_events")
+    fi
 
+    if (( ${#records[@]} > 2 )); then
         # Finished workflows are grouped per commit too. Wait until every
         # workflow for that commit is done (or the grace period expires) so
         # parallel jobs produce one notification instead of one each.
-        while IFS= read -r group; do
+        for group in "${records[@]:2}"; do
             repo=$(jq -r '.[0].repo' <<<"$group")
             sha=$(jq -r '.[0].sha' <<<"$group")
             [[ -z "$sha" ]] && continue
@@ -481,8 +374,7 @@ notify_run_transitions() {
             if [[ "$all_terminal" != "true" ]]; then
                 [[ -z "$oldest_finished" ]] && continue
                 finished_epoch=$(date -d "$oldest_finished" +%s)
-                now_epoch=$(date +%s)
-                (( now_epoch - finished_epoch >= NOTIFY_BATCH_GRACE )) || continue
+                (( EPOCHSECONDS - finished_epoch >= NOTIFY_BATCH_GRACE )) || continue
             fi
 
             payload=$(jq -c '
@@ -555,35 +447,17 @@ notify_run_transitions() {
             notify_ci "$(jq -r '.repo' <<<"$payload")" "$(jq -r '.summary' <<<"$payload")" "$(jq -r '.body' <<<"$payload")"
             tracked=$(jq -c --argjson ids "$(jq -c '.ids' <<<"$payload")" \
                 'reduce $ids[] as $id (. ; .[$id].notified = true)' <<<"$tracked")
-        done < <(jq -c --argjson repos "$REPOS_JSON" --argjson mute "$MUTE_WORKFLOWS_JSON" '
-            to_entries
-            | map(select(.key | startswith("_") | not))
-            | map(.value + {id: .key})
-            | map(select(.repo as $repo | $repos | index($repo)))
-            | map(select(.workflow as $w | ($mute | index($w)) == null))
-            | map(select((.state // "") | startswith("finished:")))
-            | map(select((.state // "") != "finished:cancelled"))
-            | map(select(.notified != true))
-            | group_by([.repo, .sha])
-            | .[]
-        ' <<<"$tracked")
+        done
     fi
 
-    # Don't mark an empty first snapshot as initialised: a failed network/API
-    # poll would otherwise make the next successful poll replay the backlog.
-    if [[ "$initialized" == "true" || "$ALL_RUNS_JSON" != "[]" ]]; then
-        printf '%s\n' "$(jq '._initialized = true' <<<"$tracked")" | atomic_write "$WATCH_FILE"
-    else
-        printf '%s\n' "$(jq '._initialized = false' <<<"$tracked")" | atomic_write "$WATCH_FILE"
-    fi
+    jq '.' <<<"$tracked" | atomic_write "$WATCH_FILE"
 }
 
 summarize_status() {
-    local ack_json filtered running failed success pending output
-    ack_json=$(cat "$ACK_FILE")
-    filtered=$(jq --argjson cutoff "$CUTOFF" --argjson ack "$ack_json" '
+    local counts running failed success pending output
+    counts=$(jq -r --argjson cutoff "$CUTOFF" --slurpfile ack "$ACK_FILE" '
         map(select((.createdAt | fromdateiso8601) >= $cutoff))
-        | map(select((.databaseId | tostring) as $id | ($ack | index($id)) == null))
+        | map(select((.databaseId | tostring) as $id | ($ack[0] | index($id)) == null))
         | group_by([.repository, (.workflowName // "GitHub Actions")])
         | map(
             . as $workflow_runs
@@ -596,23 +470,17 @@ summarize_status() {
             | ($runs | map(select(.conclusion != "cancelled"))) as $non_cancelled
             | ($non_cancelled | if length > 0 then . else $runs end) as $considered
             | ($considered | map(.status)) as $statuses
-            | {
-                repository: $latest.repository,
-                state:
-                  (if ($statuses | index("in_progress")) then "in_progress"
-                   elif ($statuses | any(. == "queued" or . == "requested" or . == "waiting" or . == "pending")) then "pending"
-                   elif ($considered | any(.conclusion == "failure" or .conclusion == "timed_out")) then "failed"
-                   elif ($considered | any(.conclusion == "success")) then "success"
-                   else "neutral"
-                   end)
-              }
+            | if ($statuses | index("in_progress")) then "in_progress"
+              elif ($statuses | any(. == "queued" or . == "requested" or . == "waiting" or . == "pending")) then "pending"
+              elif ($considered | any(.conclusion == "failure" or .conclusion == "timed_out")) then "failed"
+              elif ($considered | any(.conclusion == "success")) then "success"
+              else "neutral"
+              end
           )
+        | [indices("in_progress"), indices("failed"), indices("success"), indices("pending")]
+        | map(length) | @tsv
     ' <<<"$ALL_RUNS_JSON")
-
-    running=$(jq '[.[] | select(.state == "in_progress")] | length' <<<"$filtered")
-    failed=$(jq '[.[] | select(.state == "failed")] | length' <<<"$filtered")
-    success=$(jq '[.[] | select(.state == "success")] | length' <<<"$filtered")
-    pending=$(jq '[.[] | select(.state == "pending")] | length' <<<"$filtered")
+    read -r running failed success pending <<<"$counts"
 
     output=""
     (( running > 0 )) && output+="🟡 $running "
@@ -755,10 +623,6 @@ if (( ! GH_AUTHENTICATED )) && [[ "$ACTION" == "status" || "$ACTION" == "refresh
 fi
 
 case "$ACTION" in
-    refresh)
-        # Keep the displayed snapshot while replacing caches under the lock.
-        FORCE_REFRESH=1
-        ;;
     status-menu|ack-menu)
         load_cached_runs
         show_status_menu
@@ -807,12 +671,14 @@ case "$ACTION" in
         while IFS= read -r id; do [[ -n "$id" ]] && ack_run "$id"; done <<<"$FAILED_IDS"
         exit 0
         ;;
-    status) ;;
+    status|refresh) ;;
     *) echo "Unknown action: $ACTION" >&2; exit 2 ;;
 esac
 
 load_all_runs
 notify_run_transitions
 STATUS_OUTPUT=$(summarize_status)
-printf '%s' "$STATUS_OUTPUT" | atomic_write "$OUTPUT_FILE"
+if [[ ! -f "$OUTPUT_FILE" || $(<"$OUTPUT_FILE") != "$STATUS_OUTPUT" ]]; then
+    printf '%s' "$STATUS_OUTPUT" | atomic_write "$OUTPUT_FILE"
+fi
 printf '%s' "$STATUS_OUTPUT"
