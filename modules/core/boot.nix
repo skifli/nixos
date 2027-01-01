@@ -127,10 +127,10 @@ in
         efiSysMountPoint = "/boot";
       };
 
-      # Hide the OS choice for bootloaders.
-      # It's still possible to open the bootloader list by pressing any key
-      # It will just not appear on screen unless a key is pressed
-      timeout = 0; # How long to wait on initial boot choices before proceeding into default sys
+      # Hide the boot menu by default. With Limine, timeout 0 skips the menu
+      # entirely with no keypress window; use a non-zero timeout (plus quiet)
+      # if a hidden fallback menu is wanted.
+      timeout = 0;
 
       limine = {
         enable = true;
