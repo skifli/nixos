@@ -1,13 +1,19 @@
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   # Lyra's i5-9400 has CPUID 0x906ea. Keep only its microcode record instead of
   # prepending the full ~16.7 MB catalogue for every supported Intel CPU.
   microcodeIntelFiltered = pkgs.microcode-intel.overrideAttrs (old: {
-    installPhase = lib.replaceStrings
-      [ "-w kernel/x86/microcode/GenuineIntel.bin intel-ucode/" ]
-      [ "-s 0x906ea -w kernel/x86/microcode/GenuineIntel.bin intel-ucode/" ]
-      old.installPhase;
+    installPhase =
+      lib.replaceStrings
+        [ "-w kernel/x86/microcode/GenuineIntel.bin intel-ucode/" ]
+        [ "-s 0x906ea -w kernel/x86/microcode/GenuineIntel.bin intel-ucode/" ]
+        old.installPhase;
   });
 
   # btrfs is built into the kernel and root does not run fsck (fstab pass 0).
@@ -21,18 +27,21 @@ let
 
   # Limine decodes the 4K RGBA source directly; a 1080p RGB PNG is visually
   # identical here (the source is fully opaque) and cuts 7.8 MB down to ~1 MB.
-  limineWallpaper = pkgs.runCommand "limine-gear-wallpaper" {
-    nativeBuildInputs = [ pkgs.imagemagick ];
-  } ''
-    mkdir -p $out/share/backgrounds/nixos
-    magick ${pkgs.nixos-artwork.wallpapers.gear.gnomeFilePath} \
-      -resize '1920x1080!' \
-      -alpha off \
-      -strip \
-      -define png:compression-level=9 \
-      -define png:color-type=2 \
-      "PNG24:$out/share/backgrounds/nixos/nix-wallpaper-gear-1080p.png"
-  '';
+  limineWallpaper =
+    pkgs.runCommand "limine-gear-wallpaper"
+      {
+        nativeBuildInputs = [ pkgs.imagemagick ];
+      }
+      ''
+        mkdir -p $out/share/backgrounds/nixos
+        magick ${pkgs.nixos-artwork.wallpapers.gear.gnomeFilePath} \
+          -resize '1920x1080!' \
+          -alpha off \
+          -strip \
+          -define png:compression-level=9 \
+          -define png:color-type=2 \
+          "PNG24:$out/share/backgrounds/nixos/nix-wallpaper-gear-1080p.png"
+      '';
 in
 {
   hardware.cpu.intel.microcodePackage = microcodeIntelFiltered;
