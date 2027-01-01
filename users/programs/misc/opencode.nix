@@ -64,6 +64,13 @@
                 reasoning.supported = true;
               };
             };
+            "gpt-6.3-astra" = {
+              name = "gpt-6.3-astra";
+              capabilities = {
+                tools = true;
+                reasoning.supported = true;
+              };
+            };
             "deepseek-v4.1-flash" = {
               name = "deepseek-v4.1-flash";
               capabilities = {
