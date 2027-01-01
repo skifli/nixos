@@ -545,7 +545,10 @@ in
       Unit = {
         Description = "GNOME Settings Daemon - Color plugin";
         PartOf = [ "graphical-session.target" ];
-        After = [ "graphical-session.target" "xdg-desktop-portal.service" ];
+        After = [
+          "graphical-session.target"
+          "xdg-desktop-portal.service"
+        ];
         Wants = [ "xdg-desktop-portal.service" ];
       };
       Service = {
