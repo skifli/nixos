@@ -7,6 +7,7 @@
 
   imports = [
     ../common/default.nix
+    ./boot-trim.nix
   ];
 
   networking = {
