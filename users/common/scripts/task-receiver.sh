@@ -42,26 +42,76 @@ notify-send -e -a "Task receiver" -i "$HOME/.local/share/misc/nix-snowflake-rain
 echo "Listening for queued tasks..."
 shopt -s nullglob
 
+# Sleep without forking an external sleep process on every idle tick.
+SLEEP_FIFO="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/task-receiver-sleep.$$"
+if mkfifo -m 600 "$SLEEP_FIFO" 2>/dev/null; then
+    exec 3<>"$SLEEP_FIFO"
+    rm -f "$SLEEP_FIFO"
+    SLEEP_FIFO_READY=1
+else
+    rm -f "$SLEEP_FIFO" 2>/dev/null || true
+    SLEEP_FIFO_READY=0
+fi
+
+wait_tick() {
+    if [ "$SLEEP_FIFO_READY" -eq 1 ]; then
+        read -r -t "${1:-1}" -u 3 _ || true
+    else
+        sleep "${1:-1}"
+    fi
+}
+
+declare -A DONE_FILES=()
+PROBE_INTERVAL=5
+LAST_PROBE=""
+
 while true; do
-    # Probe before every NFS access. Without this, a dead server makes the
-    # glob/read below block on NFS RPCs and can leave this daemon stuck in
-    # uninterruptible sleep for hours.
-    if ! nfs_reachable; then
-        echo "NFS server $NFS_HOST unreachable; pausing task receiver..."
-        sleep 10
-        continue
+    # Probe NFS periodically rather than every idle second. The mount is
+    # soft (short RPC timeouts), so a dead server fails instead of hanging
+    # the receiver indefinitely.
+    if [ -z "$LAST_PROBE" ] || [ $((SECONDS - LAST_PROBE)) -ge "$PROBE_INTERVAL" ]; then
+        LAST_PROBE=$SECONDS
+        if ! nfs_reachable; then
+            echo "NFS server $NFS_HOST unreachable; pausing task receiver..."
+            sleep 10
+            LAST_PROBE=""
+            continue
+        fi
     fi
 
     TASKS=("$QUEUE_DIR"/*.task)
 
+    # Prune cached entries whose files have gone, then skip files already
+    # read with a non-pending status instead of reopening them every tick.
+    declare -A CURRENT_TASKS=()
+    for f in "${TASKS[@]}"; do
+        CURRENT_TASKS["$f"]=1
+    done
+    for f in "${!DONE_FILES[@]}"; do
+        [[ -n "${CURRENT_TASKS[$f]+x}" ]] || unset 'DONE_FILES[$f]'
+    done
+    unset CURRENT_TASKS
+
     NEXT_TASK=""
     for f in "${TASKS[@]}"; do
+        [[ -n "${DONE_FILES[$f]+x}" ]] && continue
+        seen_status=0
         while IFS= read -r line || [[ -n "$line" ]]; do
-            if [[ "$line" == 'STATUS="pending"' ]]; then
-                NEXT_TASK="$f"
-                break 2
-            fi
+            case "$line" in
+                'STATUS="pending"')
+                    NEXT_TASK="$f"
+                    break 2
+                    ;;
+                STATUS=*)
+                    seen_status=1
+                    ;;
+            esac
         done < "$f"
+        # Only cache after an explicit status line was read, so a truncated
+        # or interrupted read is retried on the next pass.
+        if [ "$seen_status" -eq 1 ]; then
+            DONE_FILES["$f"]=1
+        fi
     done
 
     if [ -n "$NEXT_TASK" ] && [ -f "$NEXT_TASK" ]; then
@@ -200,6 +250,6 @@ while true; do
         fi
         echo -e "\n"
     else
-        sleep 1
+        wait_tick 1
     fi
 done
