@@ -324,7 +324,9 @@ in
             # toggle in the host user's home:
             #   "on"  -> force start, "off" -> force stop, absent -> auto by SSID.
             if [ -f "${overrideFile}" ]; then
-              case "$(cat "${overrideFile}")" in
+              OVERRIDE=""
+              IFS= read -r OVERRIDE < "${overrideFile}" || true
+              case "$OVERRIDE" in
                 on)
                   echo "xray-proxy-ensure: manual override=on, starting proxy"
                   systemctl start xray-proxy.service 2>/dev/null || true
@@ -334,7 +336,7 @@ in
                   systemctl stop xray-proxy.service 2>/dev/null || true
                   ;;
                 *)
-                  echo "xray-proxy-ensure: manual override='$(cat "${overrideFile}")' unrecognised, ignoring"
+                  echo "xray-proxy-ensure: manual override='$OVERRIDE' unrecognised, ignoring"
                   ;;
               esac
               exit 0
@@ -350,18 +352,18 @@ in
               exit 0
             fi
 
-            # Wait for a wifi connection to appear - NetworkManager may not have
-            # connected yet (optimiseBoot disables NetworkManager-wait-online).
+            # NetworkManager dispatcher triggers this service on network
+            # changes, so just read the active wifi connection once rather
+            # than polling nmcli every second for up to two minutes.
             SSID=""
-            for i in {1..120}; do
-              if SSID="$(nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | grep ':802-11-wireless' | cut -d: -f1 | tail -1 || true)"; [ -n "$SSID" ]; then
-                break
+            while IFS= read -r conn; do
+              if [[ "$conn" == *:802-11-wireless ]]; then
+                SSID="''${conn%%:*}"
               fi
-              sleep 1
-            done
+            done < <(nmcli -t -f NAME,TYPE connection show --active 2>/dev/null || true)
 
             if [ -z "$SSID" ]; then
-              echo "xray-proxy-ensure: no active wifi connection after 2m, stopping proxy"
+              echo "xray-proxy-ensure: no active wifi connection, stopping proxy"
               systemctl stop xray-proxy.service 2>/dev/null || true
               exit 0
             fi
@@ -393,10 +395,27 @@ in
         wantedBy = [ "timers.target" ];
         timerConfig = {
           OnBootSec = 0;
-          OnUnitActiveSec = 60;
+          # Network changes are handled by the NetworkManager dispatcher;
+          # keep a slower fallback in case an event is missed.
+          OnUnitActiveSec = "5min";
           Unit = "xray-proxy-ensure.service";
         };
       };
+    }
+    {
+      networking.networkmanager.dispatcherScripts = lib.mkIf hasPrefixes [
+        {
+          type = "basic";
+          source = pkgs.writeShellScript "xray-proxy-nm-dispatcher" ''
+            set -eu
+            case "''${2:-}" in
+              up|down|vpn-up|vpn-down)
+                ${pkgs.systemd}/bin/systemctl --no-block restart xray-proxy-ensure.service >/dev/null 2>&1 || true
+                ;;
+            esac
+          '';
+        }
+      ];
     }
     {
       security.sudo.extraRules = lib.mkIf hasProxySecret [
