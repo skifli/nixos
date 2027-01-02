@@ -13,8 +13,8 @@ clear_notification() {
     local file="$NIRI_STATE_DIR/${type}_${id}"
 
     if [[ -f "$file" ]]; then
-        local notif_id
-        notif_id=$(cat "$file" 2>/dev/null || true)
+        local notif_id=""
+        IFS= read -r notif_id < "$file" 2>/dev/null || true
         if [[ -n "$notif_id" ]]; then
             # 1 to get it out the way ASAP but 0 means only close upon user interaction
             notify-send -r "$notif_id" -e -a "niri" "${ICON_ARGS[@]}" -u low -t 1 \
@@ -30,15 +30,21 @@ urgency_hook() {
     local urgent="$3"
     local raw_json="$4"
 
+    case "$event" in
+        WindowUrgencyChanged|WindowFocusChanged) ;;
+        *) return ;;
+    esac
+
     # Skip urgent notifications for the first 120s after session start
     # so startup apps can finish loading without causing spam
     local startup_file="$NIRI_STATE_DIR/.session_start"
     if [[ ! -f "$startup_file" ]]; then
         return
     fi
-    local now session_start
-    now=$(date +%s)
-    session_start=$(cat "$startup_file" 2>/dev/null || echo "$now")
+    local now session_start=""
+    printf -v now '%(%s)T' -1
+    IFS= read -r session_start < "$startup_file" 2>/dev/null || true
+    [[ "$session_start" =~ ^[0-9]+$ ]] || session_start=0
     if (( now - session_start < 120 )); then
         return
     fi
@@ -46,7 +52,7 @@ urgency_hook() {
     case "$event" in
         WindowUrgencyChanged)
             if [[ "$urgent" == "true" ]]; then
-                date +%s > "$NIRI_STATE_DIR/last_win"
+                printf '%(%s)T\n' -1 > "$NIRI_STATE_DIR/last_win"
 
                 IFS=$'\t' read -r app title <<< "$(niri_get_window_info "$id")"
                 app="${app:-Application}"
@@ -56,7 +62,7 @@ urgency_hook() {
                     local notif_id
                     notif_id=$(notify-send -p -e -a "niri" "${ICON_ARGS[@]}" -u critical -t 0 "Urgent window" "$app: $title" 2>/dev/null || true)
                     if [[ -n "$notif_id" ]]; then
-                        echo "$notif_id" > "$NIRI_STATE_DIR/win_${id}"
+                        printf '%s\n' "$notif_id" > "$NIRI_STATE_DIR/win_${id}"
                     fi
                 fi
             else

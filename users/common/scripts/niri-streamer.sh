@@ -52,9 +52,19 @@ fi
 while read -r line; do
     [[ -z "$line" ]] && continue
 
-    # Parse event header
-    parsed=$(jq -r 'keys[0] as $k | "\($k) \(.[$k].id // "") \(.[$k].urgent // "")"' <<< "$line" 2>/dev/null) || continue
-    read -r event id urgent <<< "$parsed"
+    # Parse event header with builtins instead of forking jq for every event.
+    [[ "$line" =~ ^\{\"([A-Za-z0-9_]+)\":(.*)\}$ ]] || continue
+    event="${BASH_REMATCH[1]}"
+    payload="${BASH_REMATCH[2]}"
+
+    id=""
+    urgent=""
+    if [[ "$payload" =~ ^\{[^{}]*\"id\":([0-9]+) ]]; then
+        id="${BASH_REMATCH[1]}"
+    fi
+    if [[ "$payload" =~ ^\{[^{}]*\"urgent\":(true|false) ]]; then
+        urgent="${BASH_REMATCH[1]}"
+    fi
 
     # Security check: Make sure that all IDs are numeric to prevent path traversal in hooks. Is this really needed? Hell nah. Am I keeping it because I can? Hell yes!
     if [[ -n "$id" && ! "$id" =~ ^[0-9]+$ ]]; then

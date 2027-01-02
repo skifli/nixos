@@ -301,6 +301,9 @@ little_zen_handle_opened_or_changed() {
     local raw_json="$1"
     local id app title width workspace_id kind now
 
+    # Almost all window events belong to other apps; avoid forking jq for them.
+    [[ "${raw_json,,}" == *'"app_id":"zen-beta"'* ]] || return 0
+
     local -a fields
     mapfile -t fields < <(
         jq -r '
@@ -353,6 +356,11 @@ little_zen_handle_opened_or_changed() {
 little_zen_handle_layouts_changed() {
     local raw_json="$1"
     local changed_id now ts
+
+    # Skip jq entirely while no Little Zen window is tracked.
+    if (( ${#LITTLE_ZEN_URLBAR[@]} == 0 && ${#LITTLE_ZEN_PAGE[@]} == 0 )); then
+        return 0
+    fi
 
     while IFS= read -r changed_id; do
         [[ -n "$changed_id" ]] || continue
