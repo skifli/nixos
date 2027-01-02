@@ -75,6 +75,9 @@ def release_contacts(output: UInput, slots: set[int], has_btn_touch: bool) -> No
 def run(touch: InputDevice, stylus: InputDevice) -> None:
     output: Optional[UInput] = None
     selector: Optional[DefaultSelector] = None
+    wake_r: Optional[int] = None
+    wake_w: Optional[int] = None
+    old_wakeup: Optional[int] = None
     grabbed = False
     active_slots: set[int] = set()
     has_btn_touch = False
@@ -88,8 +91,13 @@ def run(touch: InputDevice, stylus: InputDevice) -> None:
             phys="stylus-touch-arbitration/uinput",
         )
         selector = DefaultSelector()
+        wake_r, wake_w = os.pipe()
+        os.set_blocking(wake_r, False)
+        os.set_blocking(wake_w, False)
         selector.register(touch, EVENT_READ, "touch")
         selector.register(stylus, EVENT_READ, "stylus")
+        selector.register(wake_r, EVENT_READ, "wake")
+        old_wakeup = signal.set_wakeup_fd(wake_w)
 
         current_slot = 0
         touch_capabilities = touch.capabilities()
@@ -101,9 +109,19 @@ def run(touch: InputDevice, stylus: InputDevice) -> None:
         blocked_until = 0.0
 
         while running:
-            for selected_key, _ in selector.select(timeout=1):
-                device = selected_key.fileobj
+            # Block until input or a signal; the wakeup pipe avoids a 1 Hz
+            # timeout just to re-check the running flag.
+            for selected_key, _ in selector.select():
                 source = selected_key.data
+                if source == "wake":
+                    try:
+                        while os.read(wake_r, 64):
+                            pass
+                    except BlockingIOError:
+                        pass
+                    continue
+
+                device = selected_key.fileobj
 
                 for event in device.read():
                     if source == "stylus":
@@ -145,8 +163,16 @@ def run(touch: InputDevice, stylus: InputDevice) -> None:
                     else:
                         output.write_event(event)
     finally:
+        if old_wakeup is not None:
+            signal.set_wakeup_fd(old_wakeup)
+
         if selector is not None:
             selector.close()
+
+        if wake_r is not None:
+            os.close(wake_r)
+        if wake_w is not None:
+            os.close(wake_w)
 
         if output is not None:
             release_contacts(output, active_slots, has_btn_touch)

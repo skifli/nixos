@@ -14,6 +14,7 @@ direction onto the panel's physical portrait coordinates.
 from __future__ import annotations
 
 import argparse
+import os
 import select
 import signal
 import subprocess
@@ -30,6 +31,12 @@ running = True
 def request_stop(*_args: object) -> None:
     global running
     running = False
+
+
+def on_child_exit(*_args: object) -> None:
+    # Handler only exists so SIGCHLD writes to the wakeup pipe; children are
+    # reaped by BottomEdgeGestures.reap() after select returns.
+    return
 
 
 @dataclass
@@ -262,6 +269,7 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, request_stop)
     signal.signal(signal.SIGINT, request_stop)
+    signal.signal(signal.SIGCHLD, on_child_exit)
 
     try:
         device = InputDevice(args.device)
@@ -289,10 +297,40 @@ def main() -> int:
         flush=True,
     )
 
+    wake_r: Optional[int] = None
+    wake_w: Optional[int] = None
+    old_wakeup: Optional[int] = None
     try:
+        wake_r, wake_w = os.pipe()
+        os.set_blocking(wake_r, False)
+        os.set_blocking(wake_w, False)
+        old_wakeup = signal.set_wakeup_fd(wake_w)
+
         while running:
-            ready, _, _ = select.select([device], [], [], 0.05)
-            if ready:
+            timeout: Optional[float] = None
+            gesture = gestures.gesture
+            if (
+                gesture is not None
+                and gesture.armed_at is not None
+                and not gesture.triggered
+            ):
+                timeout = max(
+                    0.0,
+                    gestures.hold_s - (time.monotonic() - gesture.armed_at),
+                )
+
+            # Block until input, a signal (stop/child exit), or the hold timer
+            # actually becomes due instead of polling every 50 ms.
+            ready, _, _ = select.select([device, wake_r], [], [], timeout)
+            if wake_r in ready:
+                try:
+                    while os.read(wake_r, 64):
+                        pass
+                except BlockingIOError:
+                    pass
+            if not running:
+                break
+            if device in ready:
                 for event in device.read():
                     gestures.handle_event(event)
             gestures.check_hold()
@@ -306,6 +344,12 @@ def main() -> int:
             )
         return 1
     finally:
+        if old_wakeup is not None:
+            signal.set_wakeup_fd(old_wakeup)
+        if wake_r is not None:
+            os.close(wake_r)
+        if wake_w is not None:
+            os.close(wake_w)
         device.close()
 
     return 0

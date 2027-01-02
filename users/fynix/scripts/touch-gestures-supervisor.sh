@@ -28,6 +28,26 @@ selected_device=""
 selected_transform=""
 selected_orientation=""
 
+# Use read -t on a private FIFO instead of forking external sleep every
+# second in the polling loop.
+SLEEP_FIFO="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/touch-gestures-sleep.$$"
+if mkfifo -m 600 "$SLEEP_FIFO" 2>/dev/null; then
+  exec 3<>"$SLEEP_FIFO"
+  rm -f "$SLEEP_FIFO"
+  SLEEP_FIFO_READY=1
+else
+  rm -f "$SLEEP_FIFO" 2>/dev/null || true
+  SLEEP_FIFO_READY=0
+fi
+
+wait_tick() {
+  if [ "$SLEEP_FIFO_READY" -eq 1 ]; then
+    read -r -t "${1:-1}" -u 3 _ || true
+  else
+    sleep "${1:-1}"
+  fi
+}
+
 log() {
   printf 'touch-gestures: %s\n' "$*" >&2
 }
@@ -179,14 +199,14 @@ trap on_exit TERM INT
 while :; do
   if ! pick_device; then
     log "waiting for a touchscreen"
-    sleep 1
+    wait_tick 1
     continue
   fi
   device=$selected_device
 
   if ! get_transform; then
     log "waiting for niri output transform"
-    sleep 1
+    wait_tick 1
     continue
   fi
   transform=$selected_transform
@@ -206,5 +226,5 @@ while :; do
     start_children "$device" "$orientation"
   fi
 
-  sleep 1
+  wait_tick 1
 done

@@ -39,6 +39,12 @@ let
   stylusTouchPython = pkgs.python3.withPackages (pythonPackages: [ pythonPackages.evdev ]);
 in
 {
+  # Stable symlink for the arbitration daemon's uinput clone so the gesture
+  # supervisor can find it without scanning every input device each tick.
+  services.udev.extraRules = ''
+    KERNEL=="event*", SUBSYSTEM=="input", ATTRS{name}=="himax-touchscreen-arbitrated", SYMLINK+="input/himax-touchscreen-arbitrated"
+  '';
+
   home-manager.sharedModules = [
     inputs.fyde-nix.homeManagerModules.wayle
     inputs.fyde-nix.homeManagerModules.swayidle
