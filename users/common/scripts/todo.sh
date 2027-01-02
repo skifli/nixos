@@ -22,7 +22,7 @@ TARGET_DIR="$(dirname "$TODO_FILE")"
 TODO_NFS_HOST="${TODO_NFS_HOST:-pifi}"
 
 nfs_available() {
-    timeout 2 bash -c 'exec 3<>"/dev/tcp/$1/2049"' _ "$TODO_NFS_HOST" >/dev/null 2>&1
+    nc -z -w 2 "$TODO_NFS_HOST" 2049 >/dev/null 2>&1
 }
 
 storage_ready() {
@@ -38,18 +38,26 @@ todo_recovery() {
     state_json_array "$TODO_FILE"
 }
 
-# Only wait for storage if running on startup
-if ! storage_ready && [ "$MODE" = "--startup" ]; then
+# Only wait for storage if running on startup. Probe once and remember the
+# result so timer/startup invocations do not pay for a second NFS probe.
+STORAGE_UP=0
+if storage_ready; then
+    STORAGE_UP=1
+elif [ "$MODE" = "--startup" ]; then
     STORAGE_GRACE="${STORAGE_GRACE_SECONDS:-300}"
     STORAGE_WAITED=0
 
-    while ! storage_ready && [ "$STORAGE_WAITED" -lt "$STORAGE_GRACE" ]; do
+    while [ "$STORAGE_WAITED" -lt "$STORAGE_GRACE" ]; do
         sleep 1
         STORAGE_WAITED=$((STORAGE_WAITED + 1))
+        if storage_ready; then
+            STORAGE_UP=1
+            break
+        fi
     done
 fi
 
-if ! storage_ready; then
+if [ "$STORAGE_UP" -ne 1 ]; then
     case "$MODE" in
         "--check")
             # Exit because timer will retry in 1 minute
